@@ -153,8 +153,12 @@ adds facts specific to this repository.
   ranges drew h2 < h1 and produced zero-radius branches along the bare
   trunk).
 - Open: W8 (HELIOS++), W9 (polygon mesh), W10 (downed woody debris), W20
-  (param editor: derive a dictionary from a tree list). See
-  Plausibilitree.md Section 11.
+  (param editor: derive a dictionary from a tree list), W35 (2026-11-27
+  owner decisions: run_pipeline gets `--store json|parquet` with parquet the
+  default and `--workers N` plot-level multiprocessing; in parquet mode only
+  the per-tree/per-shrub JSON sidecars move to per-plot Parquet partitions
+  (elements/trees/shrubs + LAZ path), plot-level JSONs stay; needs pyarrow in
+  the ssf env at implementation time). See Plausibilitree.md Section 11.
 - Owner rulings (2026-11 review round): deep learning is out of scope —
   normalize.py and the per-shrub deep_learning volume labels are retired;
   at a fork the larger daughter keeps the parent order (radius, ties by
