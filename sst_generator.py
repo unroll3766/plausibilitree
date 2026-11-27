@@ -350,9 +350,12 @@ class SSTGenerator(GeneratorModule):
         for key, col in _SCALAR_PARAMS.items():
             p[key] = float(row[col])
         p["num_branches"] = [int(round(v)) for v in p["num_branches"]]
-        if "SPLIT_NUM_LO" in row.index and "SPLIT_NUM_HI" in row.index:
-            p["num_splits"] = [int(round(float(row["SPLIT_NUM_LO"]))),
-                               int(round(float(row["SPLIT_NUM_HI"])))]
+        sn_lo, sn_hi = row.get("SPLIT_NUM_LO"), row.get("SPLIT_NUM_HI")
+        if sn_lo is not None and sn_hi is not None \
+                and np.isfinite(float(sn_lo)) and np.isfinite(float(sn_hi)):
+            # None/NaN (W31 schema fill) means "unset" -> SST default
+            p["num_splits"] = [int(round(float(sn_lo))),
+                               int(round(float(sn_hi)))]
         return {
             "model_params": p,
             "stem_frac_range": [float(row["SPR_LO"]), float(row["SPR_HI"])],

@@ -297,3 +297,15 @@ Re-entries only when behavior changes. Long-form narrative lives in
   retain_cloud.py re-run on the demo is a no-op; stem_map.py/canopy_map.py
   re-run on a cleaned fixture resolve the understory cloud and record the
   correct source_cloud.
+- 2026-11-27 — W31 closed (owner decision "restore + fill defaults"): the
+  six bounds/SPLIT_NUM keys dropped by the 2026-11-14 editor save are
+  restored in data/functional_groups.json (W18-era 3b078eb values per entry,
+  current values kept for all other keys); fia_helper.ensure_param_schema
+  (new, called by load_func_group_db + param_editor load/save) fills
+  documented-default keys with null + stderr warning, hard-errors on any
+  other missing Section 8.6 key, and save always writes the full key set.
+  sst_generator.legacy_row_params guards NaN SPLIT_NUM. Hb probe now passes
+  on the shipped dictionary (DF-specific checks re-pointed at HW, the
+  shipped 3-entry file); new W31 section G in the review suite (10 probes).
+  check.py clean; run_all.py exit 0, 420 PASS 0 FAIL on the shipped
+  dictionary, no temp patching.

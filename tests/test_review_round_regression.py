@@ -841,14 +841,105 @@ def check_vary_env(keep: bool = False):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+def check_w31_schema(keep: bool = False):
+    print("== G. dictionary schema validation (W31) ==")
+    import contextlib
+    import io
+    import shutil
+    import tempfile
+
+    import fia_helper
+    import param_editor
+
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    shipped = os.path.join(repo, "data", "functional_groups.json")
+
+    # shipped dictionary: full key set, loads with no warning
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        db = fia_helper.load_func_group_db(shipped)
+    check("shipped dictionary carries the full Section 8.6 key set",
+          all(k in db.columns for k in fia_helper.PARAM_SCHEMA_KEYS),
+          str([k for k in fia_helper.PARAM_SCHEMA_KEYS if k not in db.columns]))
+    check("shipped dictionary loads without a schema-fill warning",
+          err.getvalue() == "", err.getvalue()[:120])
+    check("shipped bounds are real values (W31 restore)",
+          bool(np.isfinite(db.loc["HW", "DBH_MIN"]))
+          and bool(np.isfinite(db.loc["HW", "SPLIT_NUM_HI"])))
+
+    # gappy dictionary (the 2026-11-14 failure mode): 6 keys missing
+    tmp = tempfile.mkdtemp(prefix="w31_")
+    try:
+        gappy = {"DEFAULT": {k: v for k, v in json.load(open(shipped))["DEFAULT"].items()
+                             if k not in ("DBH_MIN", "DBH_MAX", "HT_MIN", "HT_MAX",
+                                          "SPLIT_NUM_LO", "SPLIT_NUM_HI")}}
+        gp = os.path.join(tmp, "gappy.json")
+        with open(gp, "w") as f:
+            json.dump(gappy, f)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            db2 = fia_helper.load_func_group_db(gp)
+        check("gappy dictionary loads with all schema columns present",
+              all(k in db2.columns for k in fia_helper.PARAM_SCHEMA_KEYS))
+        check("gappy dictionary: bounds/SPLIT_NUM filled with the documented "
+              "default (NaN = unlimited / SST default)",
+              bool(pd_isna(db2.loc["DEFAULT", "DBH_MIN"]))
+              and bool(pd_isna(db2.loc["DEFAULT", "SPLIT_NUM_LO"])))
+        check("gappy dictionary load warns on stderr naming the filled keys",
+              "W31" in err.getvalue() and "DEFAULT:DBH_MIN" in err.getvalue(),
+              err.getvalue()[:120])
+        check("filled-None bounds read as unlimited at entry resolution",
+              sst_generator.SSTGenerator(param_dict_path=gp).entry_for(
+                  "ZZ", dbh=99.0, ht=999.0)["DBH_MAX"] is None)
+
+        # param_editor round-trip: load fills, save writes the full key set
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            tab = param_editor.load_table(gp)
+        check("editor load_table fills the documented defaults too",
+              all(k in tab.columns for k in fia_helper.PARAM_SCHEMA_KEYS)
+              and "W31" in err.getvalue())
+        out = os.path.join(tmp, "roundtrip.json")
+        param_editor.save_table(tab, out)
+        saved = json.load(open(out))
+        check("editor save always writes the full Section 8.6 key set",
+              all(set(fia_helper.PARAM_SCHEMA_KEYS) <= set(e)
+                  for e in saved.values()),
+              str([k for k in fia_helper.PARAM_SCHEMA_KEYS
+                   if k not in saved["DEFAULT"]]))
+
+        # a missing no-default key is a hard error, not a silent fill
+        bad = {"DEFAULT": {k: v for k, v in gappy["DEFAULT"].items()
+                           if k != "A0"}}
+        bp = os.path.join(tmp, "bad.json")
+        with open(bp, "w") as f:
+            json.dump(bad, f)
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                fia_helper.load_func_group_db(bp)
+            check("missing no-default key (A0) raises ValueError", False)
+        except ValueError as e:
+            check("missing no-default key (A0) raises ValueError",
+                  "A0" in str(e), str(e)[:100])
+    finally:
+        if not keep:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+def pd_isna(v):
+    import pandas as pd
+    return bool(pd.isna(v))
+
+
 def main(keep: bool = False) -> int:
-    print("review-round regression suite (W22-W30 probes)")
+    print("review-round regression suite (W22-W31 probes)")
     check_shrub_placement(keep)
     check_split_rule(keep)
     check_demo_contract(keep)
     check_stem_mask_rules(keep)
     check_chm_mask_rules(keep)
     check_vary_env(keep)
+    check_w31_schema(keep)
     print()
     if fails:
         print(f"REVIEW-ROUND SUITE FAILED ({len(fails)}): {fails}")

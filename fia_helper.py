@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import numpy as np
 import pandas as pd
 
@@ -83,6 +84,66 @@ def normalize_param_columns(df: pd.DataFrame) -> pd.DataFrame:
     return df.rename(columns=ren) if ren else df
 
 
+# ---------------------------------------------------------------------------
+# Parameter-dictionary schema (spec Section 8.6; validation added for W31)
+# ---------------------------------------------------------------------------
+
+# Every dictionary entry must carry this full key set (Section 8.6).
+PARAM_SCHEMA_KEYS = [
+    "DESCRIPTION", "A0", "A1", "TAPER",
+    "DBH_MIN", "DBH_MAX", "HT_MIN", "HT_MAX",
+    "SPLIT_HT_LO", "SPLIT_HT_HI", "SPLIT_PROB",
+    "SPLIT_NUM_LO", "SPLIT_NUM_HI",
+    "NUM_BRANCH_LO", "NUM_BRANCH_HI",
+    "MIN_CAN_HT_LO", "MIN_CAN_HT_HI",
+    "MAX_CAN_W_HT_LO", "MAX_CAN_W_HT_HI",
+    "TOP_DIST", "MID_DIST", "FP_RAND_HT", "SPR_LO", "SPR_HI",
+]
+
+# Keys with a documented "unset" default (Sections 7.3, 8.6): the DBH/HT
+# applicability bounds default to unlimited and SPLIT_NUM_LO/HI to the SST
+# default. A dictionary missing them loads with None/NaN filled in plus a
+# stderr warning; any other missing key is a hard error (item W31).
+PARAM_KEY_DEFAULTS = {
+    "DBH_MIN": None, "DBH_MAX": None, "HT_MIN": None, "HT_MAX": None,
+    "SPLIT_NUM_LO": None, "SPLIT_NUM_HI": None,
+}
+
+
+def ensure_param_schema(df: pd.DataFrame,
+                        source: str = "<dictionary>") -> pd.DataFrame:
+    """Validate a parameter dictionary against the Section 8.6 schema (W31).
+
+    Returns the df with every PARAM_SCHEMA_KEYS column present and FUNC_GROUP
+    as a column. Missing/NaN cells in PARAM_KEY_DEFAULTS are filled with the
+    documented default and reported on stderr; missing/NaN cells in any
+    other schema key raise ValueError naming the offending entries.
+    """
+    if "FUNC_GROUP" in df.columns:
+        df = df.set_index("FUNC_GROUP")
+    out = df.copy()
+    out.index.name = "FUNC_GROUP"
+    for key in PARAM_SCHEMA_KEYS:
+        if key not in out.columns:
+            out[key] = np.nan
+    hard, filled = [], []
+    for code in out.index:
+        for key in PARAM_SCHEMA_KEYS:
+            if pd.isna(out.at[code, key]):
+                if key in PARAM_KEY_DEFAULTS:
+                    out.at[code, key] = PARAM_KEY_DEFAULTS[key]
+                    filled.append(f"{code}:{key}")
+                else:
+                    hard.append(f"{code}:{key}")
+    if filled:
+        sys.stderr.write(f"{source}: W31 schema fill - documented defaults "
+                         f"for {', '.join(filled)}\n")
+    if hard:
+        raise ValueError(f"{source}: dictionary entries missing required "
+                         f"Section 8.6 keys: {', '.join(hard)}")
+    return out.reset_index()
+
+
 def load_func_group_db(path: str = DEFAULT_FG_DB) -> pd.DataFrame:
     """Load the functional-group parameter table, indexed by FUNC_GROUP.
 
@@ -98,11 +159,12 @@ def load_func_group_db(path: str = DEFAULT_FG_DB) -> pd.DataFrame:
         df = pd.DataFrame.from_dict({k: dict(v) for k, v in obj.items()},
                                     orient="index")
         df.index.name = "FUNC_GROUP"
-        return normalize_param_columns(df)
+        df = ensure_param_schema(normalize_param_columns(df), source=str(path))
+        return df.set_index("FUNC_GROUP")
     db = normalize_param_columns(pd.read_csv(path).set_index("FUNC_GROUP"))
     if "DEFAULT" not in db.index:
         raise ValueError("functional group database must contain a DEFAULT row")
-    return db
+    return ensure_param_schema(db, source=str(path)).set_index("FUNC_GROUP")
 
 
 def load_spcd_map(path: str = DEFAULT_SPCD_MAP) -> dict:

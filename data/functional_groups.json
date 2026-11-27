@@ -17,7 +17,13 @@
     "MID_DIST": 0.5,
     "FP_RAND_HT": 0.5,
     "SPR_LO": 0.1,
-    "SPR_HI": 0.3
+    "SPR_HI": 0.3,
+    "DBH_MIN": 0.0,
+    "DBH_MAX": 5.0,
+    "HT_MIN": 0.0,
+    "HT_MAX": 120.0,
+    "SPLIT_NUM_LO": 1,
+    "SPLIT_NUM_HI": 1
   },
   "SW": {
     "DESCRIPTION": "Softwood / conifer (generic)",
@@ -37,7 +43,13 @@
     "MID_DIST": 0.4,
     "FP_RAND_HT": 0.5,
     "SPR_LO": 0.1,
-    "SPR_HI": 0.3
+    "SPR_HI": 0.3,
+    "DBH_MIN": 0.03,
+    "DBH_MAX": 3.0,
+    "HT_MIN": 1.5,
+    "HT_MAX": 90.0,
+    "SPLIT_NUM_LO": 1,
+    "SPLIT_NUM_HI": 1
   },
   "HW": {
     "DESCRIPTION": "Hardwood / broadleaf (generic)",
@@ -57,6 +69,12 @@
     "MID_DIST": 0.8,
     "FP_RAND_HT": 0.7,
     "SPR_LO": 0.1,
-    "SPR_HI": 0.3
+    "SPR_HI": 0.3,
+    "DBH_MIN": 0.03,
+    "DBH_MAX": 3.0,
+    "HT_MIN": 1.5,
+    "HT_MAX": 60.0,
+    "SPLIT_NUM_LO": 1,
+    "SPLIT_NUM_HI": 5
   }
 }

@@ -381,7 +381,11 @@ derive one), edit per code, sample trees from a row at chosen HT/DBH, inspect
 in a 3D viewer, save and export the dictionary as JSON. **[partial]**: JSON
 import/export is implemented (`param_editor.py`, default
 `data/functional_groups.json`; legacy CSVs open/save too); deriving a
-dictionary from a tree list is not (item W20).
+dictionary from a tree list is not (item W20). Load and save both run the
+Section 8.6 schema validation (item W31): missing keys with a documented
+default are filled and warned about on stderr, missing any other schema key
+is refused, and every save writes the full key set, so an editor save can
+never silently drop schema keys.
 
 ### 6.3 Environment / vegetation parameter editor — **[implemented]**
 
@@ -878,6 +882,20 @@ the dictionary supplies each code's applicability bounds, checked at
 entry resolution (Section 7.3). The DBH_TOL/HT_TOL proportional
 tolerance keys are withdrawn from the schema (W18 closed).
 
+**Schema validation (item W31, closed 2026-11-27)**: every entry must
+carry the full key set — DESCRIPTION, A0, A1, TAPER, DBH_MIN/DBH_MAX,
+HT_MIN/HT_MAX, SPLIT_HT_LO/HI, SPLIT_PROB, SPLIT_NUM_LO/HI,
+NUM_BRANCH_LO/HI, MIN_CAN_HT_LO/HI, MAX_CAN_W_HT_LO/HI, TOP_DIST,
+MID_DIST, FP_RAND_HT, SPR_LO/HI (`fia_helper.PARAM_SCHEMA_KEYS`). On load
+(`fia_helper.load_func_group_db`, `param_editor.load_table`), a missing or
+null DBH/HT bound or SPLIT_NUM key is filled with its documented default
+(null = unlimited bound / SST default split count) and reported on stderr;
+a missing or null value in any other key is a hard error naming the
+entry. On save (`param_editor.save_table`) the full key set is always
+written. The shipped `data/functional_groups.json` had lost the six
+bounds/SPLIT_NUM keys in a 2026-11-14 save; they are restored to their
+W18-era values (W31).
+
 ### 8.7 Topography dict
 
 One of:
@@ -1050,7 +1068,7 @@ matches the design).
 | W28 | Stem-map mask rules (2026-11 review follow-up on the stem map export) | only branch-order-0 points enter the stem map mask (`branch_code == 1`): band 2 of the plot raster, the plot-level instance label and the per-tree semantic masks are built from order-0 geometry only; a tree with any split below the DBH range (fork height < DBH_HT - STEM_SECTION) is excluded from every stem map mask (listed in the bounding-box JSON / scene block as excluded, no per-tree crop or mask). The assembled raw plot cloud now carries `branch_code` (previously default 0) so the default raw-source stem map can apply the order-0 rule (Sections 5, 7.4, 8.3) | closed |
 | W29 | CHM mask filled like the stem map (2026-11 review follow-up on the canopy map) | the canopy mask is a filled footprint, not point-occupancy: band 2 of the CHM, the per-tree canopy masks and the plot-level instance label are built from each tree's filled 2D convex hull of foliage points, unioned with the point cells (interior included, cells without points included — so band 2 may exceed band 1's support); where footprints overlap the instance label goes to the taller crown; a foliage set that cannot form a hull (degenerate) contributes its point cells only (Section 5) | closed |
 | W30 | Per-plot environment draws for batch runs | new helper `vary_env.py` (Section 6.5): one env sidecar per plot table in a batch, copied with its report sidecar to an output dir; terrain/ground keys uniform over CLI ranges (reusing replicate.py's draw machinery); shrub_cover + grass_cover drawn jointly, conditioned on the plot's BA/A with total T ~ U[min(BA/A,0.5), max(1-BA/A,0.5)] and a uniform split, recorded in vary_env_manifest.json | closed |
-| W31 | Dictionary schema validation in the param editor (2026-11-14 follow-up) | nothing validates a parameter dictionary against the Section 8.6 schema on load or save (`param_editor.load_table`/`save_table` round-trip any keys verbatim; `fia_helper.load_func_group_db` likewise), so a param-editor-saved dictionary can silently drop required keys: the shipped `data/functional_groups.json` (saved 2026-11-14) lacks DBH_MIN/DBH_MAX/HT_MIN/HT_MAX and SPLIT_NUM_LO/HI on every entry — missing bounds read as unlimited (Section 7.3) and SPLIT_NUM falls back silently in sst_generator, and the shipped-dictionary invariant probe (cross-artifact suite Hb) fails. Decide: restore the keys in the shipped file vs relax Section 8.6, and add key-set validation (refuse or fill defaults) at editor load/save and/or dictionary load (Sections 6.2, 8.6) | open |
+| W31 | Dictionary schema validation in the param editor (2026-11-14 follow-up) | nothing validates a parameter dictionary against the Section 8.6 schema on load or save (`param_editor.load_table`/`save_table` round-trip any keys verbatim; `fia_helper.load_func_group_db` likewise), so a param-editor-saved dictionary can silently drop required keys: the shipped `data/functional_groups.json` (saved 2026-11-14) lacks DBH_MIN/DBH_MAX/HT_MIN/HT_MAX and SPLIT_NUM_LO/HI on every entry — missing bounds read as unlimited (Section 7.3) and SPLIT_NUM falls back silently in sst_generator, and the shipped-dictionary invariant probe (cross-artifact suite Hb) fails. Decide: restore the keys in the shipped file vs relax Section 8.6, and add key-set validation (refuse or fill defaults) at editor load/save and/or dictionary load (Sections 6.2, 8.6) | closed (2026-11-27, owner decision "restore + fill defaults"): the six bounds/SPLIT_NUM keys are restored in the shipped data/functional_groups.json to their W18-era values, and `fia_helper.ensure_param_schema` (called by load_func_group_db and param_editor load/save) fills documented-default keys with null + a stderr warning on load, hard-errors on any other missing schema key, and always writes the full key set on save (Sections 6.2, 8.6) |
 | W32 | Per-tree/per-shrub deep_learning folders removed (2026-11-27 owner ruling) | individual trees and shrubs no longer get a `deep_learning/` folder: drop every per-object DL key (volume label, stem/canopy feature+label rasters, canopy bbox/hull JSONs) from the tree/shrub layouts and all their writers (restructure.py's per-tree DL block, shrub_outputs.py's per-shrub maps, stem_map.py/canopy_map.py's per-tree crops+masks); the plot-level `plot_placement/deep_learning/` stays. This supersedes the 2026-11 review round's "per-tree/plot DL artifacts stay" for the per-object level. Per-tree DTM crops (terrain.py) key off the plot-level canopy bbox record inlined in the scene instead of per-tree bbox JSONs (Sections 5, 8.2) | closed |
 | W33 | Cloud retention: keep only the last processed plot cloud (2026-11-27 owner ruling) | after the pipeline's final stage, `plot_placement/las/` keeps only the newest of understory > terrain > trimmed > raw and the earlier clouds are deleted (new last stage `retain_cloud.py`, wired into run_pipeline.py after build_info; idempotent, safe to re-run). The scene JSON keeps only the surviving cloud link, drops stage-record cloud links that no longer resolve, and re-points stem_map/canopy_map `source_cloud` at the survivor. stem_map/canopy_map/terrain/understory/build_info/scene_editor resolve a missing preferred source along the same understory > terrain > trimmed > raw chain, so derived stages re-run on a cleaned plot (Sections 4, 5, 8.2, 8.5) | closed |
 

@@ -374,11 +374,13 @@ def run_checks(fixroot, plot_dir):
               "A0" in entry and "TAPER" in entry
               and not {"CW_A0", "TAPER_B", "DBH_TOL", "HT_TOL"} & set(entry),
               str(row["TREE_CODE"]))
+    # HW is in the shipped 3-entry dictionary (DEFAULT/SW/HW); bounds
+    # 0.03-3.0 m DBH, 1.5-60 m HT (W31-restored values)
     check("in-bounds tree resolves to its own code entry",
-          sst.entry_for("DF", dbh=0.5, ht=30.0)["DESCRIPTION"]
-          == fg["DF"]["DESCRIPTION"])
+          sst.entry_for("HW", dbh=0.5, ht=30.0)["DESCRIPTION"]
+          == fg["HW"]["DESCRIPTION"])
     check("out-of-bounds tree falls through to the DEFAULT entry",
-          sst.entry_for("DF", dbh=4.0, ht=30.0)["DESCRIPTION"]
+          sst.entry_for("HW", dbh=4.0, ht=30.0)["DESCRIPTION"]
           == fg["DEFAULT"]["DESCRIPTION"])
     check("DEFAULT always applies even outside its own bounds",
           sst.entry_for("999", dbh=9.9, ht=999.0)["DESCRIPTION"]

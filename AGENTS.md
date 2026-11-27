@@ -115,7 +115,7 @@ adds facts specific to this repository.
   never use global random state in pipeline stages — take a seeded
   Generator.
 
-## Register snapshot (2026-11-14)
+## Register snapshot (2026-11-27)
 - Closed: W1-W7, W11-W19, W21-W25, W27 (the 2026-11 review round:
   normalization retired, fork-order split rule, shrub placement/record
   fixes, JSON cleanups; see Plausibilitree.md Section 11), W28 (2026-11-14:
@@ -136,14 +136,16 @@ adds facts specific to this repository.
   processed plot cloud is kept, understory > terrain > trimmed > raw; the
   final pipeline stage retain_cloud.py deletes the earlier clouds and prunes
   the scene JSON links; derived stages resolve a retained-away source along
-  the same chain).
+  the same chain), W31 (2026-11-27, owner decision "restore + fill defaults":
+  the six bounds/SPLIT_NUM keys lost in a 2026-11-14 editor save are restored
+  in data/functional_groups.json to their W18-era values, and
+  fia_helper.ensure_param_schema — called by load_func_group_db and the
+  param editor's load/save — fills documented-default keys with null plus a
+  stderr warning, hard-errors on any other missing Section 8.6 key, and
+  always writes the full key set on save).
 - Open: W8 (HELIOS++), W9 (polygon mesh), W10 (downed woody debris), W20
   (param editor: derive a dictionary from a tree list), W26 (tree
-  skeleton viewer helper), W31 (2026-11-14: no Section 8.6 schema
-  validation in the param editor's load/save — the param-editor-saved
-  data/functional_groups.json dropped DBH/HT bounds + SPLIT_NUM keys;
-  decide restore-vs-relax and add validation; see Plausibilitree.md
-  Section 11).
+  skeleton viewer helper). See Plausibilitree.md Section 11.
 - Owner rulings (2026-11 review round): deep learning is out of scope —
   normalize.py and the per-shrub deep_learning volume labels are retired;
   at a fork the larger daughter keeps the parent order (radius, ties by

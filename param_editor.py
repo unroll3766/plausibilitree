@@ -121,7 +121,11 @@ def load_table(path):
     """Load a parameter dictionary (JSON, spec Section 8.6), or a legacy CSV.
 
     JSON: one object keyed by FUNC_GROUP whose values are that code's
-    parameters (what the pipeline consumes). CSV: one row per code."""
+    parameters (what the pipeline consumes). CSV: one row per code.
+
+    The table is validated against the Section 8.6 schema (item W31):
+    missing keys with a documented default are filled and warned about on
+    stderr; missing any other schema key raises ValueError."""
     if str(path).endswith(".json"):
         with open(path) as fh:
             obj = json.load(fh)
@@ -133,11 +137,16 @@ def load_table(path):
         df = fia_helper.normalize_param_columns(pd.read_csv(path))
     if df.empty:
         raise RuntimeError(f"{path}: table has no rows")
-    return df
+    return fia_helper.ensure_param_schema(df, source=str(path))
 
 
 def save_table(df, path):
-    """Write the parameter dictionary as JSON (.json) or legacy CSV."""
+    """Write the parameter dictionary as JSON (.json) or legacy CSV.
+
+    The full Section 8.6 key set is always written (item W31): missing keys
+    with a documented default are filled (with a stderr warning) before the
+    write, so an editor save can never drop schema keys again."""
+    df = fia_helper.ensure_param_schema(df, source=str(path))
     if str(path).endswith(".json"):
         d = df.set_index("FUNC_GROUP")
         obj = {code: {k: (None if pd.isna(v) else
