@@ -320,16 +320,13 @@ def _load_plot_cloud(plot_dir, plot_uid):
     itself, once per tree and once per shrub, which dominated this stage's
     runtime on real plots; they now share this single decode.
     """
-    understory_las = layout.plot_path(plot_dir, plot_uid, "understory_las",
-                                      create=False)
-    if os.path.exists(understory_las):
-        xyz, cols = read_canonical_las(understory_las, level="plot")
-        return xyz, cols, True
-    raw_las = layout.plot_path(plot_dir, plot_uid, "raw_las", create=False)
-    if os.path.exists(raw_las):
-        xyz, cols = read_canonical_las(raw_las, level="plot")
-        return xyz, cols, False
-    return None, None, False
+    # newest existing plot cloud first (item W33 chain: a cleaned plot has
+    # only the last processed cloud left)
+    stage, las = layout.resolve_cloud_stage(plot_dir, plot_uid)
+    if las is None:
+        return None, None, False
+    xyz, cols = read_canonical_las(las, level="plot")
+    return xyz, cols, stage == "understory"
 
 
 def _neighborhood(plot_dir, plot_uid, uid, tree_bbox, plot_cloud,
@@ -564,20 +561,23 @@ def build_info(csv_path, plot_dir=None, *, coord_system="local", units="meters",
     anchor = georef.load_anchor(plot_dir, plot_uid)
 
     # single plot-cloud decode pair for every tree's geometry (item W6:
-    # per-tree values are tree_id slices of the plot clouds)
-    trim_c = None
-    trim_las = layout.plot_path(plot_dir, plot_uid, "trimmed_las", create=False)
-    if os.path.exists(trim_las):
-        trim_c = read_canonical_las(trim_las, level="plot")
-    raw_c = None
-    raw_las = layout.plot_path(plot_dir, plot_uid, "raw_las", create=False)
-    if os.path.exists(raw_las):
-        raw_c = read_canonical_las(raw_las, level="plot")
-    if trim_c is None and raw_c is None:
+    # per-tree values are tree_id slices of the plot clouds). On a cleaned
+    # plot (item W33) only the surviving cloud exists, so a missing
+    # trimmed/raw falls back to it.
+    def _cloud(stage_name):
+        p = layout.plot_path(plot_dir, plot_uid, f"{stage_name}_las",
+                             create=False)
+        return read_canonical_las(p, level="plot") if os.path.exists(p) else None
+    _stage, any_las = layout.resolve_cloud_stage(plot_dir, plot_uid)
+    if any_las is None:
         raise FileNotFoundError(
-            f"no plot-level cloud for {plot_uid} (need "
-            f"{layout.PLOT_PLACEMENT}/las/ raw or trimmed); per-tree "
+            f"no plot-level cloud for {plot_uid} (looked for "
+            + ", ".join(f"{s}_las" for s in layout.CLOUD_STAGES)
+            + f" in {layout.PLOT_PLACEMENT}/las/); per-tree "
             f"sub-clouds are no longer core outputs (spec Section 4)")
+    fallback = read_canonical_las(any_las, level="plot")
+    trim_c = _cloud("trimmed") or fallback
+    raw_c = _cloud("raw") or fallback
 
     # per-tree info
     tree_infos = {}

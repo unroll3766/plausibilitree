@@ -293,11 +293,6 @@ def restructure_plot(csv_path, plot_dir=None, verbose=True):
         flat_pp, f"{plot_uid}_raw_placement_canopy_convex_hull.json"))
     scene = _load(os.path.join(flat_pp, f"{plot_uid}_scene.json")) or {}
 
-    canopy_bbox_by_tree = {b["tree_id"]: b for b in
-                           (canopy_bbox_doc or {}).get("boxes", [])}
-    canopy_hull_by_tree = {h["tree_id"]: h for h in
-                           (canopy_hull_doc or {}).get("hulls", [])}
-
     vols = _per_tree_volumes(raw_pts, trimmed_pts if has_trim else None)
 
     # ---- plot-level instance masks (aligned to their feature rasters) -----
@@ -338,11 +333,8 @@ def restructure_plot(csv_path, plot_dir=None, verbose=True):
     }
     # (plot volume JSON retired; superseded by build_info's _info.json)
 
-    # ---- per-tree: move + derive -----------------------------------------
+    # ---- per-tree: move textual artifacts, drop internal staging ----------
     for uid in uids:
-        tid = _uid_to_id(uid)
-
-        # textual
         _move(os.path.join(flat_it, f"{uid}_generation.json"),
               layout.tree_path(plot_dir, plot_uid, uid, "generation"))
         _move(os.path.join(flat_it, f"{uid}_raw_skeleton.json"),
@@ -356,29 +348,16 @@ def restructure_plot(csv_path, plot_dir=None, verbose=True):
             staged = layout.cloud_file(flat_it, suffix)
             if staged and os.path.exists(staged):
                 os.remove(staged)
-        # stem map crop + mask
-        _move(os.path.join(flat_it, f"{plot_uid}_tree_{uid}_stem_map_bounding_box.tif"),
-              layout.tree_path(plot_dir, plot_uid, uid, "stem_feature_raw"))
-        _move(os.path.join(flat_it, f"{plot_uid}_tree_{uid}_stem_map_semantic_mask.tif"),
-              layout.tree_path(plot_dir, plot_uid, uid, "stem_label_raw"))
-        # canopy map crop + mask
-        _move(os.path.join(flat_it, f"{plot_uid}_tree_{uid}_canopy_bounding_box.tif"),
-              layout.tree_path(plot_dir, plot_uid, uid, "canopy_feature_raw"))
-        _move(os.path.join(flat_it, f"{plot_uid}_tree_{uid}_canopy_semantic_mask.tif"),
-              layout.tree_path(plot_dir, plot_uid, uid, "canopy_label_raw"))
-
-        # per-tree canopy bbox / hull JSONs (split from combined)
-        if tid in canopy_bbox_by_tree:
-            _dump(layout.tree_path(plot_dir, plot_uid, uid, "canopy_bbox_json"),
-                  {"plot_uid": plot_uid, "tree_id": tid, "tree_uid": uid,
-                   **canopy_bbox_by_tree[tid]})
-        if tid in canopy_hull_by_tree:
-            _dump(layout.tree_path(plot_dir, plot_uid, uid, "canopy_hull_json"),
-                  {"plot_uid": plot_uid, "tree_id": tid, "tree_uid": uid,
-                   "coordinate_frame": "plot metres, z = 0 at ground",
-                   **canopy_hull_by_tree[tid]})
-
-        # (per-tree volume JSON retired; superseded by build_info's _info.json)
+        # per-tree map crops/masks are per-object deep_learning artifacts and
+        # are not deliverables (item W32): drop the staged flat copies rather
+        # than moving them into the tree dirs
+        for suffix in (f"{plot_uid}_tree_{uid}_stem_map_bounding_box.tif",
+                       f"{plot_uid}_tree_{uid}_stem_map_semantic_mask.tif",
+                       f"{plot_uid}_tree_{uid}_canopy_bounding_box.tif",
+                       f"{plot_uid}_tree_{uid}_canopy_semantic_mask.tif"):
+            staged = os.path.join(flat_it, suffix)
+            if os.path.exists(staged):
+                os.remove(staged)
 
     # ---- rewrite scene JSON with new links; fold in stem bboxes -----------
     scene["structure"] = "canonical (see layout.py)"
@@ -416,18 +395,20 @@ def restructure_plot(csv_path, plot_dir=None, verbose=True):
         scene["canopy_map"]["label"] = scene["plot_files"]["canopy_map_label"]
         scene["canopy_map"]["source_cloud"] = scene["plot_files"]["trimmed_las"]
         scene["canopy_map"].pop("raster", None)
-        # per-tree geometry now lives beside each tree
-        scene["canopy_map"].pop("bounding_box", None)
-        scene["canopy_map"].pop("convex_hull", None)
+        # per-tree geometry is no longer written (item W32): the combined
+        # plot-level records are inlined here (terrain's per-tree DTM crops
+        # key off them)
+        if canopy_bbox_doc is not None:
+            scene["canopy_map"]["bounding_boxes_inline"] = \
+                canopy_bbox_doc.get("boxes", [])
+            scene["canopy_map"].pop("bounding_box", None)
+        if canopy_hull_doc is not None:
+            scene["canopy_map"]["hulls_inline"] = canopy_hull_doc.get("hulls", [])
+            scene["canopy_map"].pop("convex_hull", None)
     def _tree_links(uid):
-        keys = [("raw_las", "raw_las"), ("trimmed_las", "trimmed_las"),
-                ("volume", "volume_label"),
-                ("stem_feature", "stem_feature_raw"),
-                ("stem_label", "stem_label_raw"),
-                ("canopy_feature", "canopy_feature_raw"),
-                ("canopy_label", "canopy_label_raw"),
-                ("canopy_bbox", "canopy_bbox_json"),
-                ("canopy_hull", "canopy_hull_json")]
+        # per-object clouds only (extraction stage); no deep_learning links
+        # exist anymore (item W32)
+        keys = [(f"{s}_las", f"{s}_las") for s in layout.CLOUD_STAGES]
         out = {}
         for name, key in keys:
             p = layout.tree_path(plot_dir, plot_uid, uid, key, create=False)
@@ -465,13 +446,6 @@ def _dump(path, obj):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:
         json.dump(obj, f, indent=2)
-
-
-def _uid_to_id(uid):
-    try:
-        return int(str(uid).lstrip("0") or 0)
-    except ValueError:
-        return uid
 
 
 def main():

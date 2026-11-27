@@ -11,9 +11,12 @@ python colorize_plot.py examples/plot_demo/plot_placement/las/plot_demo_understo
 
 It contains four trees — two cascading hardwoods (`SPLIT_NUM 1:5`) and two
 conifers — placed at readable spacing, with the complete pipeline run over
-them: per-tree clouds and skeletons, assembled and trimmed scene, stem and
-canopy rasters, generated terrain, shrubs and grass, and info JSONs.
-The full canonical layout is present; see
+them: per-tree clouds and skeletons, stem and canopy rasters, generated
+terrain, shrubs and grass, and info JSONs. Per the current contract
+(items W32/W33) only the last processed plot cloud (understory) is kept in
+`plot_placement/las/`, and individual trees/shrubs carry no `deep_learning/`
+folder — the plot-level `plot_placement/deep_learning/` holds the stem/canopy
+rasters. The full canonical layout is present; see
 [README_schema.md](../README_schema.md) for what each file contains and
 [README_run_pipeline.md](../README_run_pipeline.md) to reproduce it:
 

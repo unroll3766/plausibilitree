@@ -1,7 +1,6 @@
 """
 canopy_map.py: rasterise a canopy height model (CHM) of a placed plot, with
-per-tree 3D canopy bounding boxes, convex hulls, crops, masks and a total
-canopy volume.
+per-tree 3D canopy bounding boxes, convex hulls and a total canopy volume.
 
     python canopy_map.py plot_11519.csv --cell-size 0.01
 
@@ -9,24 +8,23 @@ The CHM is a 2-band top-down (x-y) raster: band 1's value in each cell is the
 height of the highest point falling in it (0 where no point falls, i.e. no
 tree); band 2 is the canopy mask -- 1 inside any tree's filled canopy
 footprint (interior included), 0 elsewhere. Built from the placed scene
-(plot_placement/<PLOT_UID>_raw.las).
+(plot_placement/<PLOT_UID>_raw.las); when that is gone (post-restructure or
+after cloud retention, item W33) the first existing of understory >
+terrain > trimmed > raw in the canonical las/ dir is used.
 
-Outputs, under the plot directory:
+Outputs, under the plot directory (all plot-level; per-tree crops/masks are
+not deliverables, item W32 — individual trees carry no deep_learning/
+folder):
 
     plot_placement/<PLOT_UID>_raw_placement_canopy_map.tif
         2-band float32 raster (GeoTIFF), whole plot: band 1 heights, band 2
-        the canopy mask
+        the canopy mask (union of the trees' filled footprints, item W29)
     plot_placement/<PLOT_UID>_raw_placement_canopy_bounding_box.json
-        per-tree 3D canopy bounding box (rectangular prism of branch points)
+        per-tree 3D canopy bounding box record (rectangular prism of foliage
+        points), combined plot-level JSON
     plot_placement/<PLOT_UID>_raw_placement_canopy_convex_hull.json
-        per-tree 3D convex hull of the branch points
-    individual_trees/<PLOT_UID>_tree_<UID>_canopy_bounding_box.tif
-        the CHM cropped to that tree's canopy x-y bbox plus a buffer
-    individual_trees/<PLOT_UID>_tree_<UID>_canopy_semantic_mask.tif
-        binary mask, same size as the crop: the tree's filled canopy
-        footprint (2D convex hull of its foliage points, interior included --
-        item W29), not just the cells holding a point; degenerate hulls fall
-        back to point cells. Plot band 2 is the union of these footprints.
+        per-tree 3D convex hull of the foliage points, combined plot-level
+        JSON
 
 The plot scene JSON (plot_placement/<PLOT_UID>_scene.json) gains a "canopy_map"
 block with relative links and the total canopy volume (raw, and trimmed if the
@@ -49,7 +47,7 @@ import georef
 from las import read_points_las, read_canonical_las
 import layout
 import schema
-from stem_map import RasterGrid, _write_geotiff, _tree_uid
+from stem_map import RasterGrid, _write_geotiff
 
 BRANCH_CLASS = schema.SEM_FOLIAGE    # canopy = foliage points (semantic 3)
 CHM_RESOLUTION = 0.05       # metres per pixel (spec CHM_RESOLUTION)
@@ -146,18 +144,23 @@ def build_canopy_map(csv_path, plot_dir=None,
                      buffer_px=DEFAULT_BUFFER_PX,
                      source="raw",
                      verbose=True):
-    """Build the CHM, canopy bboxes, hulls, per-tree crops/masks and volume."""
+    """Build the CHM, canopy bboxes, hulls and total canopy volume (plot-level
+    only; per-tree crops/masks are retired, item W32)."""
     plot_uid = os.path.splitext(os.path.basename(csv_path))[0]
     if plot_dir is None:
         plot_dir = os.path.join(os.path.dirname(os.path.abspath(csv_path)), plot_uid)
     place_dir = os.path.join(plot_dir, "plot_placement")
-    trees_dir = os.path.join(plot_dir, "individual_trees")
     anchor = georef.load_anchor(plot_dir, plot_uid)
-    os.makedirs(trees_dir, exist_ok=True)
 
     las_path = layout.cloud_file(place_dir, f"{plot_uid}_{source}")
     if not os.path.exists(las_path):
-        raise FileNotFoundError(f"placement cloud not found: {las_path}")
+        # flat placement cloud gone (restructured and/or retained away,
+        # item W33): resolve along the canonical cloud chain
+        stage, canon = layout.resolve_cloud_stage(plot_dir, plot_uid,
+                                                  prefer=source)
+        if canon is None:
+            raise FileNotFoundError(f"placement cloud not found: {las_path}")
+        las_path, source = canon, stage
 
     xyz, cols = read_canonical_las(las_path, level="plot")
     sem = cols["semantic_code"].astype(int)
@@ -288,32 +291,9 @@ def build_canopy_map(csv_path, plot_dir=None,
                    "coordinate_frame": "plot metres, z = 0 at ground",
                    "hulls": hull_entries}, f, indent=2)
 
-    # per-tree crops + canopy masks
-    n_written = 0
-    for t, (bc0, br0, bc1, br1) in per_tree_px.items():
-        uid = _tree_uid(t, csv_path)
-        crop = chm[br0:br1 + 1, bc0:bc1 + 1]
-
-        # mask: this tree's filled canopy footprint (item W29) -- the 2D hull
-        # of its foliage points with the interior included, unioned with the
-        # point cells -- cropped to the buffered bbox; degenerate hulls
-        # contribute their point cells only
-        m = branch & (tid == t)
-        hull = tree_hulls.get(int(t))
-        full = (grid.counts(xyz[m, 0], xyz[m, 1]) > 0).astype(np.uint16)
-        if hull is not None:
-            grid.rasterize_polygon(hull, out=full, value=1)
-        mask = full[br0:br1 + 1, bc0:bc1 + 1].astype(np.uint8)
-
-        x0 = grid.x_min + bc0 * grid.cell
-        y0 = grid.y_max - br0 * grid.cell
-        _write_geotiff(os.path.join(
-            trees_dir, f"{plot_uid}_tree_{uid}_canopy_bounding_box.tif"),
-            crop, x0, y0, grid.cell, anchor=anchor)
-        _write_geotiff(os.path.join(
-            trees_dir, f"{plot_uid}_tree_{uid}_canopy_semantic_mask.tif"),
-            mask, x0, y0, grid.cell, anchor=anchor)
-        n_written += 1
+    # per-tree crops + masks are NOT written (item W32: individual trees
+    # carry no deep_learning/ folder); per_tree_px above only sizes the
+    # stored buffered pixel bboxes
 
     # single post-trim canopy volume (spec 3.2: no record of trimmed
     # points is kept, so there is no raw/trimmed pair)
@@ -322,13 +302,15 @@ def build_canopy_map(csv_path, plot_dir=None,
 
     # link from the plot scene JSON
     rel = f"{plot_uid}/plot_placement"
+    root = os.path.dirname(os.path.abspath(plot_dir))
+    src_rel = os.path.relpath(las_path, root).replace(os.sep, "/")
     canopy_meta = {
         "raster": f"{rel}/{raster_name}",
         "bounding_box": f"{rel}/{bbox_name}",
         "convex_hull": f"{rel}/{hull_name}",
         "cell_size_m": float(cell_size),
         "buffer_px": buf,
-        "source_cloud": f"{rel}/{os.path.basename(las_path)}",
+        "source_cloud": src_rel,
         "raster_size": {"width": grid.width, "height": grid.height},
         "n_trees_with_canopy": len(bbox_entries),
         "mask_rule": "filled canopy footprint (2D convex hull of foliage "
@@ -346,7 +328,7 @@ def build_canopy_map(csv_path, plot_dir=None,
     if verbose:
         print(f"{plot_uid}: CHM {grid.width}x{grid.height} px @ "
               f"{cell_size*100:g} cm, max height {chm.max():.1f} m, "
-              f"{len(bbox_entries)} canopies, {n_written} crops+masks, "
+              f"{len(bbox_entries)} canopies, source {source}, "
               f"{volume['volume_m3']:.1f} m3 canopy volume")
     return canopy_meta
 

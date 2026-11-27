@@ -213,7 +213,13 @@ bounds, rotations and reflections.
 - **Plot cloud** (raw, trimmed, terrain, understory variants) with the
   canonical extra dimensions (Section 8.3). The `tree_id` and `shrub_id`
   dimensions plus the per-object JSONs make extracting individuals from this
-  single cloud possible without any per-tree sub-clouds.
+  single cloud possible without any per-tree sub-clouds. **Only the last
+  processed variant is retained** (item W33): after the pipeline's final
+  stage, `plot_placement/las/` keeps only the newest of
+  understory > terrain > trimmed > raw and the earlier clouds are deleted;
+  the scene JSON's cloud links are pruned to the survivor and derived stages
+  resolve a retained-away source along the same chain, so they still re-run
+  on a cleaned plot (Sections 5, 8.2, 8.5).
 - **Plot info JSON** and, at the individual level, one **tree info JSON**
   and one **skeleton JSON** per tree, one **shrub info JSON** per shrub
   (Sections 8.4 and 7.4); positions, bounding boxes and realized
@@ -253,14 +259,18 @@ Each is a separate stage over the core outputs, never part of the core run.
   foliage or higher-order branch-stem returns. Two mask rules (item W28):
   only branch-order-0 points enter any stem map mask, and a tree that
   **splits below the DBH range** (any fork height < DBH_HT - STEM_SECTION)
-  is excluded from the stem map mask entirely — band 2, the plot-level
-  instance label and the per-tree masks all omit it (it is recorded in the
+  is excluded from the stem map mask entirely — band 2 and the plot-level
+  instance label omit it (it is recorded in the
   bounding-box JSON / scene block, but gets no per-tree crop or mask).
-  Per-tree stem bounding boxes (JSON) accompany it. Per-tree instance
-  masks (integer `tree_id` labels, skeleton-derived) remain separate
-  per-tree rasters; like band 2, the plot-level instance label and the
-  per-tree masks are built from order-0 skeleton polylines only, under the
-  same below-band-fork exclusion.
+  The stem map is plot-level only: the 2-band raster and the plot-level
+  instance label (integer `tree_id` labels, skeleton-derived) live under
+  `plot_placement/deep_learning/`; per-tree crops/masks/bounding boxes are
+  not written (item W32 — individual trees carry no `deep_learning/`
+  folder). Like band 2, the plot-level instance label is built from
+  order-0 skeleton polylines only, under the same below-band-fork
+  exclusion. The map's `--source` (default raw) falls back along
+  understory > terrain > trimmed > raw when the preferred cloud has been
+  retained away (item W33), so the stage re-runs on a cleaned plot.
 - **Canopy map (CHM)** **[implemented as an opt-in stage (`--canopy-map`)]** — a 2-band
   raster at CHM_RESOLUTION: band 1 (float32) is the max height above
   ground per cell over vegetation points (semantic codes 1, 2, 3, 8; grass
@@ -271,12 +281,15 @@ Each is a separate stage over the core outputs, never part of the core run.
   interior included even where no point falls, unioned with the trees' point
   cells so a hull-boundary point is never lost; generated from geometry the
   way the stem map mask is (item W29) — 0 elsewhere. So band 2 may mark
-  cells where band 1 is 0. Plus per-tree crown bounding boxes and convex
-  hulls; the per-tree canopy masks and the plot-level instance label are
-  filled footprints too (per-tree: that tree's filled hull + point cells;
-  instance label: filled footprints with taller-crown-wins arbitration where
-  they overlap; a tree whose foliage cannot form a hull contributes its point
-  cells only, so a thin canopy never vanishes).
+  cells where band 1 is 0. The canopy map is plot-level only: the 2-band
+  raster, the combined crown bounding-box / convex-hull record (inlined into
+  the scene block) and the plot-level instance label live under
+  `plot_placement/deep_learning/`; per-tree crops/masks/bbox/hull JSONs are
+  not written (item W32). The plot-level instance label is a filled
+  footprint too, with taller-crown-wins arbitration where footprints
+  overlap; a tree whose foliage cannot form a hull contributes its point
+  cells only, so a thin canopy never vanishes. Like the stem map, its
+  `--source` falls back along understory > terrain > trimmed > raw (W33).
 - **HELIOS++ scan simulation** — **[planned]**. Re-simulate acquisition with
   HELIOS++: input a voxelized point cloud or the polygon meshes of
   Section 5 item below, plus scanner parameters; output a .laz with
@@ -711,7 +724,7 @@ parameter dictionary is JSON
 ```
 <PLOT_UID>/
   plot_placement/
-    las/            raw / trimmed / terrain / understory clouds
+    las/            the last processed cloud only (see below)
     textual/        scene JSON, manifest, plot info JSON, DTM crop,
                     plot shrub index JSON (understory stage)
     rasters/        plot DTM GeoTIFF (EPSG:9707; anchored plots only)
@@ -719,16 +732,31 @@ parameter dictionary is JSON
   individual_trees/<PLOT_UID>_<TREE_UID>/
     textual/        generation, skeleton and info JSONs  (no sub-clouds;
                     extract individuals from the plot cloud)
-    deep_learning/  per-tree derived artifacts only            (derived)
+    las/            per-tree cloud, only when the extraction stage ran
   individual_shrubs/<PLOT_UID>_shrub_<SHRUB_UID>/
     textual/        shrub info JSONs         (understory stage)
+    las/            per-shrub cloud, only when the extraction stage ran
 ```
 
 Per-shrub volume labels under `deep_learning/volume/labels/` were removed
 (2026-11 review, item W24; the per-shrub volume lives in the shrub info JSON
-and the plot shrub index). Per-tree and plot-level derived artifacts under
-`deep_learning/` (volume labels, stem/canopy map rasters) remain (owner
-decision, 2026-11 review round).
+and the plot shrub index). Individual trees and shrubs carry **no**
+`deep_learning/` folder at all (owner ruling 2026-11-27, item W32 — this
+supersedes the 2026-11 review round's "per-tree/plot deep_learning artifacts
+stay" for the per-object level): no per-tree/per-shrub volume labels, stem /
+canopy feature or label rasters, or canopy bbox/hull JSONs are written; the
+plot-level `plot_placement/deep_learning/` (stem/canopy map feature+label
+rasters) is the only deep-learning output.
+
+**Cloud retention** (owner ruling 2026-11-27, item W33): only the last
+processed point cloud is kept. `plot_placement/las/` holds a single cloud —
+the newest of understory > terrain > trimmed > raw that the pipeline
+produced; the retention step (the last pipeline stage, `retain_cloud.py`)
+deletes the earlier variants once the final stage has consumed them. The
+scene JSON keeps only the surviving cloud link and re-points the map
+blocks' `source_cloud` at it; derived stages (stem/canopy map, terrain,
+understory, extraction, build_info, scene editor) resolve a missing
+preferred source along the same understory > terrain > trimmed > raw chain.
 
 ### 8.3 Point cloud dimensions — **[implemented]**
 
@@ -824,7 +852,10 @@ default 0.1 per notes.md) with a shared occupancy threshold
 One per plot; relative links to every artifact; plot bounds; per-tree
 rotations and reflections; terrain record (DTM
 source, cell size, generated-ness) sufficient to reproduce the DTM; topo
-dict + vegetation settings.
+dict + vegetation settings. Every link must resolve: after cloud retention
+(item W33) the scene carries only the surviving plot-cloud link, the map
+blocks' `source_cloud` points at it, and any stage-record cloud link whose
+file was retained away is dropped.
 
 ### 8.6 Tree parameter dictionary
 
@@ -1020,6 +1051,8 @@ matches the design).
 | W29 | CHM mask filled like the stem map (2026-11 review follow-up on the canopy map) | the canopy mask is a filled footprint, not point-occupancy: band 2 of the CHM, the per-tree canopy masks and the plot-level instance label are built from each tree's filled 2D convex hull of foliage points, unioned with the point cells (interior included, cells without points included — so band 2 may exceed band 1's support); where footprints overlap the instance label goes to the taller crown; a foliage set that cannot form a hull (degenerate) contributes its point cells only (Section 5) | closed |
 | W30 | Per-plot environment draws for batch runs | new helper `vary_env.py` (Section 6.5): one env sidecar per plot table in a batch, copied with its report sidecar to an output dir; terrain/ground keys uniform over CLI ranges (reusing replicate.py's draw machinery); shrub_cover + grass_cover drawn jointly, conditioned on the plot's BA/A with total T ~ U[min(BA/A,0.5), max(1-BA/A,0.5)] and a uniform split, recorded in vary_env_manifest.json | closed |
 | W31 | Dictionary schema validation in the param editor (2026-11-14 follow-up) | nothing validates a parameter dictionary against the Section 8.6 schema on load or save (`param_editor.load_table`/`save_table` round-trip any keys verbatim; `fia_helper.load_func_group_db` likewise), so a param-editor-saved dictionary can silently drop required keys: the shipped `data/functional_groups.json` (saved 2026-11-14) lacks DBH_MIN/DBH_MAX/HT_MIN/HT_MAX and SPLIT_NUM_LO/HI on every entry — missing bounds read as unlimited (Section 7.3) and SPLIT_NUM falls back silently in sst_generator, and the shipped-dictionary invariant probe (cross-artifact suite Hb) fails. Decide: restore the keys in the shipped file vs relax Section 8.6, and add key-set validation (refuse or fill defaults) at editor load/save and/or dictionary load (Sections 6.2, 8.6) | open |
+| W32 | Per-tree/per-shrub deep_learning folders removed (2026-11-27 owner ruling) | individual trees and shrubs no longer get a `deep_learning/` folder: drop every per-object DL key (volume label, stem/canopy feature+label rasters, canopy bbox/hull JSONs) from the tree/shrub layouts and all their writers (restructure.py's per-tree DL block, shrub_outputs.py's per-shrub maps, stem_map.py/canopy_map.py's per-tree crops+masks); the plot-level `plot_placement/deep_learning/` stays. This supersedes the 2026-11 review round's "per-tree/plot DL artifacts stay" for the per-object level. Per-tree DTM crops (terrain.py) key off the plot-level canopy bbox record inlined in the scene instead of per-tree bbox JSONs (Sections 5, 8.2) | closed |
+| W33 | Cloud retention: keep only the last processed plot cloud (2026-11-27 owner ruling) | after the pipeline's final stage, `plot_placement/las/` keeps only the newest of understory > terrain > trimmed > raw and the earlier clouds are deleted (new last stage `retain_cloud.py`, wired into run_pipeline.py after build_info; idempotent, safe to re-run). The scene JSON keeps only the surviving cloud link, drops stage-record cloud links that no longer resolve, and re-points stem_map/canopy_map `source_cloud` at the survivor. stem_map/canopy_map/terrain/understory/build_info/scene_editor resolve a missing preferred source along the same understory > terrain > trimmed > raw chain, so derived stages re-run on a cleaned plot (Sections 4, 5, 8.2, 8.5) | closed |
 
 Registry of resolved decisions (for provenance):
 
@@ -1202,3 +1235,10 @@ Registry of resolved decisions (for provenance):
   JSONs, round-trip precision, limits of agreement) and asserts the
   unanchored fixture stays CRS-less. The committed demo regenerated
   byte-identically except its scene geo:null marker.
+- Eleventh code-alignment round (2026-11-27): W32 + W33 closed — owner
+  ruling that individual trees/shrubs carry no deep_learning/ folder
+  (plot-level plot_placement/deep_learning/ stays) and that only the last
+  processed plot cloud is kept (understory > terrain > trimmed > raw; new
+  final stage retain_cloud.py prunes the earlier clouds and the scene JSON's
+  cloud links; derived stages resolve a retained-away source along the same
+  chain). The committed demo regenerated under the new contract.

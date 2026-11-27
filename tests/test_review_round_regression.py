@@ -20,25 +20,28 @@ plus a contract audit of the committed demo (the only tracked plot):
      order-independence of daughter listing, cascades, and the tie.
   C. COMMITTED DEMO CONTRACT: the tracked examples/plot_demo satisfies
      the current artifact contracts -- scene links all resolve, realised
-     dbh_m present, shrub info free of dbh_m/voxel keys, no per-shrub
-     deep_learning volume labels, no *_normalized* anywhere, and
-     VOL_SHRUB == the per-shrub info mesh sum. This section fails
-     whenever the demo is regenerated with a contract-breaking state,
-     which is its job (the W6/W16 rounds both shipped stale demos).
+     dbh_m present, shrub info free of dbh_m/voxel keys, no per-object
+     deep_learning dirs (W32), only the understory plot cloud retained
+     (W33), no *_normalized* anywhere, and VOL_SHRUB == the per-shrub info
+     mesh sum. This section fails whenever the demo is regenerated with a
+     contract-breaking state, which is its job (the W6/W16 rounds both
+     shipped stale demos).
   D. STEM-MAP MASK RULES (W28): only branch-order-0 points enter the stem
      map mask, and a tree that splits below the DBH range (fork height <
      DBH_HT - STEM_SECTION) is excluded from the mask entirely. Unit
      probes pin fork_below_band's boundary semantics, polyline_orders'
      segment/element fallback, and the order-0 disc filter; a synthetic
      3-tree plot run through stem_map.build_stem_map pins the end-to-end
-     behaviour (band 2 cells, bounding-box JSON, per-tree masks).
+     behaviour (band 2 cells, bounding-box JSON; per-tree mask rasters are
+     retired with W32).
   E. CHM MASK = FILLED CANOPY FOOTPRINT (W29): the canopy mask is generated
      from geometry like the stem map's — the filled 2D convex hull of each
      tree's foliage points, interior included — not from point occupancy.
      Unit probes pin rasterize_polygon (interior fill, degenerate fallback)
      and canopy_footprint_hull; a synthetic 3-tree plot run through
      canopy_map.build_canopy_map (+ restructure's instance mask) pins band 2,
-     per-tree masks, hull JSON footprints and taller-crown-wins overlap.
+     hull JSON footprints and taller-crown-wins overlap (per-tree mask
+     rasters are retired with W32).
   F. PER-PLOT ENVIRONMENT DRAWS (W30): vary_env.py gives every plot in a
      batch its own env sidecar; shrub+grass cover is a joint draw with
      total T ~ U[min(BA/A,0.5), max(1-BA/A,0.5)] split uniformly, so the two
@@ -256,10 +259,26 @@ def check_demo_contract(keep: bool = False):
     norm = glob.glob(os.path.join(DEMO_PLOT, "**", "*_normalized*"),
                      recursive=True)
     check("no *_normalized* artifact in the demo", norm == [], str(norm[:2]))
-    vol = glob.glob(os.path.join(DEMO_PLOT, "individual_shrubs",
-                                 "**", "*_volume.json"), recursive=True)
-    check("no per-shrub deep_learning volume label in the demo",
-          vol == [], str(vol[:2]))
+    obj_dl = glob.glob(os.path.join(DEMO_PLOT, "individual_*", "*",
+                                    "deep_learning"), recursive=True)
+    check("no per-tree/per-shrub deep_learning dir in the demo (W32)",
+          obj_dl == [], str(obj_dl[:2]))
+    check("plot-level deep_learning stays in the demo",
+          os.path.isdir(os.path.join(DEMO_PLOT, "plot_placement",
+                                    "deep_learning")))
+    dlas = sorted(os.listdir(os.path.join(DEMO_PLOT, "plot_placement", "las")))
+    check("demo retains only the understory cloud (W33)",
+          dlas == ["plot_demo_understory.laz"], str(dlas))
+    scene0 = json.load(open(glob.glob(os.path.join(
+        DEMO_PLOT, "plot_placement", "textual", "*_scene.json"))[0]))
+    pf0 = scene0.get("plot_files", {})
+    check("demo scene links only the surviving cloud",
+          sorted(k for k in pf0 if k.endswith("_las")) == ["understory_las"],
+          str([k for k in pf0 if k.endswith("_las")]))
+    for block in ("stem_map", "canopy_map"):
+        check(f"demo scene {block} source_cloud re-pointed at the survivor",
+              scene0.get(block, {}).get("source_cloud") == pf0.get("understory_las"),
+              str(scene0.get(block, {}).get("source_cloud")))
 
     # realised DBH present on every generation record (review item 9)
     gen = sorted(glob.glob(os.path.join(DEMO_PLOT, "individual_trees", "*",
@@ -473,39 +492,29 @@ def check_stem_mask_rules(keep: bool = False):
               set(np.unique(b2).tolist()) <= {0, 1}
               and not np.any((b2 > 0) & (b1 <= 0)))
 
-        # per-tree crops/masks exist only for non-excluded trees
-        for tid, want in ((1, True), (2, False), (3, True)):
-            uid = f"{tid:03d}"
-            p = os.path.join(trees_dir,
-                             f"{plot_uid}_tree_{uid}_stem_map_semantic_mask.tif")
-            check(f"e2e: per-tree stem mask written iff not excluded (tree {tid})",
-                  os.path.exists(p) == want)
+        # per-tree crops/masks are not written anymore (W32); the plot-level
+        # bbox JSON still records boxes only for non-excluded trees
+        per_tree_tifs = glob.glob(os.path.join(
+            trees_dir, f"{plot_uid}_tree_*_*.tif"))
+        check("e2e: no per-tree stem map rasters written (W32)",
+              per_tree_tifs == [], str(per_tree_tifs[:2]))
+        check("e2e: stem bbox boxes exist only for non-excluded trees",
+              {b["tree_id"] for b in bbox_doc["boxes"]} == {1, 3},
+              str([b["tree_id"] for b in bbox_doc["boxes"]]))
 
-        # tree 3's mask == its order-0 discs only (the order-1 fork daughter
-        # veers to x=-2 m and must not contribute)
+        # the order-0 disc filter is load-bearing for the plot mask too:
+        # tree 3's order-1 fork daughter veers to x=-2 m and must not
+        # contribute band-2 cells
         box3 = next(b for b in bbox_doc["boxes"] if b["tree_id"] == 3)
-        bp = box3["bbox_pixel"]
-        with rasterio.open(os.path.join(
-                trees_dir,
-                f"{plot_uid}_tree_003_stem_map_semantic_mask.tif")) as src:
-            mask3 = src.read(1)
         discs_o0 = sm.stem_discs_in_band(skels[3], z_lo, z_hi,
                                         orders=sm.polyline_orders(skels[3]))
         discs_all = sm.stem_discs_in_band(skels[3], z_lo, z_hi)
-        full_o0 = grid.rasterize_discs(discs_o0)
-        full_all = grid.rasterize_discs(discs_all)
-        crop_o0 = full_o0[bp["row_min"]:bp["row_max"] + 1,
-                         bp["col_min"]:bp["col_max"] + 1]
-        crop_all = full_all[bp["row_min"]:bp["row_max"] + 1,
-                            bp["col_min"]:bp["col_max"] + 1]
-        check("e2e: per-tree mask == order-0 skeleton discs",
-              np.array_equal(mask3, crop_o0.astype(mask3.dtype)),
-              f"mask cells={int((mask3 > 0).sum())} expected={int((crop_o0 > 0).sum())}")
-        check("e2e: order-1 fork daughter would add cells (filter is load-bearing)",
-              int((crop_all > 0).sum()) > int((crop_o0 > 0).sum())
-              and not np.array_equal(mask3, crop_all.astype(mask3.dtype)))
         check("e2e: box n_discs counts order-0 discs only",
               box3["n_discs"] == len(discs_o0) < len(discs_all))
+        full_o0 = grid.rasterize_discs(discs_o0)
+        full_all = grid.rasterize_discs(discs_all)
+        check("e2e: order-1 fork daughter would add disc cells (filter is load-bearing)",
+              int((full_all > 0).sum()) > int((full_o0 > 0).sum()))
     finally:
         if not keep:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -610,28 +619,14 @@ def check_chm_mask_rules(keep: bool = False):
             cc, rr = int(cc[0]), int(rr[0])
             check(f"e2e: tree 2 point cell ({wx},0) set", int(b2[rr, cc]) == 1)
 
-        # per-tree masks: tree 1 filled (interior set), tree 2 point cells only
+        # per-tree canopy masks are not written anymore (W32); the plot band 2
+        # already pins the filled-footprint rule per tree (interior filled for
+        # hull trees, point cells only for the degenerate one, checked above)
         trees_dir = os.path.join(plot_dir, "individual_trees")
-        for uid, want_interior, npts in (("001", True, None), ("002", False, 3),
-                                         ("003", True, None)):
-            mp = os.path.join(trees_dir,
-                              f"{plot_uid}_tree_{uid}_canopy_semantic_mask.tif")
-            check(f"e2e: per-tree canopy mask written (tree {uid})",
-                  os.path.exists(mp))
-            with rasterio.open(mp) as src:
-                mm = src.read(1)
-                mtr = src.transform
-            mcell = float(mtr.a); mx0 = float(mtr.c); my1 = float(mtr.f)
-            mgrid = sm.RasterGrid(mx0, my1 - mm.shape[0] * mcell,
-                                  mx0 + mm.shape[1] * mcell, my1, mcell)
-            if want_interior:
-                cc, rr = mgrid.to_pixel([0.0], [0.0])
-                cc, rr = int(cc[0]), int(rr[0])
-                check(f"e2e: tree {uid} mask fills the interior cell",
-                      int(mm[rr, cc]) == 1)
-            else:
-                check("e2e: tree 002 mask has exactly its 3 point cells",
-                      int((mm > 0).sum()) == npts, str(int((mm > 0).sum())))
+        per_tree_tifs = glob.glob(os.path.join(
+            trees_dir, f"{plot_uid}_tree_*_*.tif"))
+        check("e2e: no per-tree canopy map rasters written (W32)",
+              per_tree_tifs == [], str(per_tree_tifs[:2]))
 
         # hull JSON carries the footprint used for the mask
         hull_doc = json.load(open(os.path.join(

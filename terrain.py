@@ -271,16 +271,16 @@ def build_terrain(csv_path, dtm_path=None, plot_dir=None, *, density=None,
     if density is None:
         density = DEFAULT_GROUND_DENSITY
 
-    # source cloud (canonical layout; restructure must have run)
-    src = layout.plot_path(plot_dir, plot_uid, f"{source}_las", create=False)
-    if not os.path.exists(src):
-        alt = layout.plot_path(plot_dir, plot_uid, "raw_las", create=False)
-        if os.path.exists(alt):
-            src = alt
-        else:
-            raise FileNotFoundError(
-                f"{plot_uid}: source cloud not found ({src}). Run restructure.py "
-                f"before terrain.py.")
+    # source cloud (canonical layout; restructure must have run). When the
+    # preferred source has been retained away (item W33), resolve along the
+    # cloud chain understory > terrain > trimmed > raw.
+    src_stage, src = layout.resolve_cloud_stage(plot_dir, plot_uid, prefer=source)
+    if src is None:
+        raise FileNotFoundError(
+            f"{plot_uid}: no plot cloud found in "
+            f"{layout.plot_las_dir(plot_dir)}. Run restructure.py before "
+            f"terrain.py.")
+    source = src_stage
 
     src_xyz, src_cols = read_canonical_las(src, level="plot")
     xyz = src_xyz
@@ -346,6 +346,10 @@ def build_terrain(csv_path, dtm_path=None, plot_dir=None, *, density=None,
         base_xy = {}
     draped = xyz.copy()
     for t in np.unique(tid):
+        if int(t) == 0:
+            # non-tree points (ground/shrub/grass in a post-terrain source
+            # cloud) pass through undraped; only trees sit on the DTM
+            continue
         m = tid == t
         sub = xyz[m]
         i_low = np.argmin(sub[:, 2])
@@ -445,24 +449,38 @@ def build_terrain(csv_path, dtm_path=None, plot_dir=None, *, density=None,
 def _write_tree_terrain(plot_dir, plot_uid, dtm=None):
     """Write each tree's DTM crop <tag>_dtm.asc under its canopy x-y bbox
     (item W6 retired the per-tree terrain sub-clouds; the plot terrain
-    cloud + tree_id are the record, extraction crops on demand).
+    cloud + tree_id are the record, extraction crops on demand). The canopy
+    bboxes come from the plot-level canopy-map record inlined in the scene
+    (per-tree bbox JSONs are retired, item W32), so the crops stay gated on
+    the optional canopy-map stage.
     """
     scene_path = layout.plot_path(plot_dir, plot_uid, "scene", create=False)
-    tree_uids = []
+    tree_uids, canopy_boxes = [], {}
     if os.path.exists(scene_path):
-        tree_uids = list(json.load(open(scene_path)).get("trees", {}).keys())
+        scene = json.load(open(scene_path))
+        tree_uids = list(scene.get("trees", {}).keys())
+        for b in (scene.get("canopy_map") or {}).get("bounding_boxes_inline", []):
+            canopy_boxes[int(b["tree_id"])] = b.get("bbox_world")
     if not tree_uids:
         d = os.path.join(plot_dir, layout.INDIVIDUAL_TREES)
         tree_uids = [n.rsplit("_", 1)[-1] for n in sorted(os.listdir(d))
                      if os.path.isdir(os.path.join(d, n))]
 
+    # uid -> tree_id via each tree's trimmed skeleton
+    uid_tid = {}
+    for uid in tree_uids:
+        sk_path = os.path.join(layout.tree_dir(plot_dir, plot_uid, uid),
+                               "textual",
+                               f"{layout.tree_tag(plot_uid, uid)}_trimmed_skeleton.json")
+        if os.path.exists(sk_path):
+            try:
+                uid_tid[uid] = int(json.load(open(sk_path)).get("tree_id"))
+            except Exception:
+                pass
+
     n = 0
     for uid in tree_uids:
-        bbox_path = layout.tree_path(plot_dir, plot_uid, uid, "canopy_bbox_json",
-                                     create=False)
-        if not os.path.exists(bbox_path):
-            continue
-        bw = json.load(open(bbox_path)).get("bbox_world")
+        bw = canopy_boxes.get(uid_tid.get(uid))
         if not bw:
             continue
         # DTM crop under the tree's canopy bbox (generated DTMs only)

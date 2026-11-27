@@ -2,10 +2,13 @@
 
 Runs the PlausibiliTree pipeline over a directory of already-generated
 per-plot SST tables: generate_trees, assemble_plot, restructure,
-(always) terrain, (optional) understory (grass + shrubs), then build_info —
-for every plot, all with the same parameters. The derived stages — stem
-map and canopy map — are OPT-IN (spec Section 5): they run only
-when `--stem-map` and/or `--canopy-map` are given. The FIA
+(always) terrain, (optional) understory (grass + shrubs), then build_info,
+then retain_cloud — for every plot, all with the same parameters. The derived
+stages — stem map and canopy map — are OPT-IN (spec Section 5): they run only
+when `--stem-map` and/or `--canopy-map` are given. retain_cloud is the final
+stage (item W33): it keeps only the last processed plot cloud
+(understory > terrain > trimmed > raw) in `plot_placement/las/` and prunes
+the scene JSON's cloud links. The FIA
 helper (`fia_helper.py`) is a separate, standalone step that must be run
 first to produce those tables; see README_fia_helper.md.
 
@@ -35,6 +38,8 @@ fia_helper.py CA_TREE_SMALL.csv -o plots -r 15 --seed 42
     terrain.py          --generate-dtm ...       (optional; --dtm or --generate-dtm)
     understory.py        ...                     (optional; requires terrain, --understory)
     build_info.py        ...                     (always; plot + per-tree info JSONs)
+    retain_cloud.py                              (always; keeps only the last
+                                                  processed plot cloud, W33)
 ```
 
 Every default matches the first example (terrain/understory and the derived

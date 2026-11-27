@@ -114,8 +114,10 @@ def find_plots(path):
     for csv in csvs:
         uid = os.path.splitext(os.path.basename(csv))[0]
         plot_dir = os.path.join(os.path.dirname(os.path.abspath(csv)), uid)
-        trimmed = layout.plot_path(plot_dir, uid, "trimmed_las", create=False)
-        out.append((uid, csv, plot_dir, os.path.exists(trimmed)))
+        # ready once any plot cloud exists (after retention, item W33, only
+        # the last processed one does)
+        ready = bool(layout.existing_cloud_stages(plot_dir, uid))
+        out.append((uid, csv, plot_dir, ready))
     return out
 
 
@@ -123,12 +125,18 @@ def load_plot_cloud(plot_dir, plot_uid, which):
     """(xyz, semantic_codes) of a plot-level canonical cloud.
 
     `which` is a layout key: 'trimmed_las', 'terrain_las' or 'understory_las'.
+    When that variant has been retained away (item W33), the newest existing
+    plot cloud is read instead.
     """
     path = layout.plot_path(plot_dir, plot_uid, which, create=False)
     if not os.path.exists(path):
-        raise FileNotFoundError(path)
+        stage, path = layout.resolve_cloud_stage(plot_dir, plot_uid)
+        if path is None:
+            raise FileNotFoundError(
+                layout.plot_path(plot_dir, plot_uid, which, create=False))
+        which = f"{stage}_las"
     xyz, cols = read_canonical_las(path, level="plot")
-    return xyz, np.asarray(cols["semantic_code"])
+    return xyz, np.asarray(cols["semantic_code"]), which
 
 
 # ---------------------------------------------------------------------------
@@ -365,7 +373,7 @@ class SceneEditor(tk.Tk):
         self.cloud_combo = ttk.Combobox(top, textvariable=self.cloud_choice,
                                         state="readonly", width=12,
                                         values=["understory_las", "terrain_las",
-                                                "trimmed_las"])
+                                                "trimmed_las", "raw_las"])
         self.cloud_combo.pack(side=tk.LEFT)
         self.cloud_combo.bind("<<ComboboxSelected>>",
                               lambda e: self._show_cloud())
@@ -444,7 +452,7 @@ class SceneEditor(tk.Tk):
             xyz, sem = self._cloud_cache[1], self._cloud_cache[2]
         else:
             try:
-                xyz, sem = load_plot_cloud(plot_dir, uid, which)
+                xyz, sem, which = load_plot_cloud(plot_dir, uid, which)
             except FileNotFoundError as e:
                 self.status.configure(
                     text=f"{uid}: {os.path.basename(str(e))} not generated yet "
@@ -488,7 +496,8 @@ class SceneEditor(tk.Tk):
         if n_vis:
             ax.legend(loc="upper left", fontsize=8)
         name = {"understory_las": "understory", "terrain_las": "terrain",
-                "trimmed_las": "trees (trimmed)"}[which]
+                "trimmed_las": "trees (trimmed)",
+                "raw_las": "trees (raw)"}[which]
         suffix = "" if len(visible) == len(SEM_COLORS) else \
             f" ({len(SEM_COLORS) - len(visible)} class(es) hidden)"
         ax.set_title(f"{uid} - {name} - {shown:,} shown of {n_vis:,} visible"

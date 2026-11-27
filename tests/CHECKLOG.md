@@ -283,3 +283,17 @@ Re-entries only when behavior changes. Long-form narrative lives in
   is_tree_list_csv returns False on empty files. Probes in regression
   section F + live CLI run (2 good plots written, plot_bad skipped) —
   run_all.py: only the known W31 dictionary FAIL remains.
+- 2026-11-27 — W32/W33 (owner rulings): per-tree/per-shrub deep_learning/
+  folders removed (plot-level plot_placement/deep_learning/ stays); only the
+  last processed plot cloud is kept (understory > terrain > trimmed > raw) via
+  new final stage retain_cloud.py, which also prunes the scene JSON cloud links
+  and re-points stem/canopy map source_cloud. Verified: check.py clean;
+  run_all.py exit 0, 410 PASS 0 FAIL (cross-artifact suite run with the W31
+  dictionary temporarily restored to 3b078eb to bypass the known pre-existing
+  Hb KeyError on the shipped dictionary; restored afterwards — on the shipped
+  dictionary the suite still stops at Hb exactly as on base 0209a3d);
+  examples/plot_demo regenerated with the documented command (retains only
+  understory.laz, no per-object deep_learning, no dangling scene links);
+  retain_cloud.py re-run on the demo is a no-op; stem_map.py/canopy_map.py
+  re-run on a cleaned fixture resolve the understory cloud and record the
+  correct source_cloud.

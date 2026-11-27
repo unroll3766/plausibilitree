@@ -312,6 +312,13 @@ def build_stem_map(csv_path, plot_dir=None,
 
     source selects the placement LAS: 'raw' -> <plot>_raw.las (default, matches
     the *_raw_placement_* output names), 'trimmed' -> <plot>_trimmed.las.
+    When the preferred cloud is not in the flat placement dir (post-restructure
+    or after cloud retention, item W33), the first existing of
+    understory > terrain > trimmed > raw in the canonical las/ dir is used.
+
+    Only the plot-level raster + bounding-box JSON are written; per-tree
+    crops/masks are not deliverables (item W32 — individual trees carry no
+    deep_learning/ folder).
 
     bbox_padding grows each tree's stem bounding box by that many pixels on
     every side (default 1), clipped to the raster. The padded box is the one
@@ -335,7 +342,13 @@ def build_stem_map(csv_path, plot_dir=None,
 
     las_path = layout.cloud_file(place_dir, f"{plot_uid}_{source}")
     if not os.path.exists(las_path):
-        raise FileNotFoundError(f"placement cloud not found: {las_path}")
+        # flat placement cloud gone (restructured and/or retained away,
+        # item W33): resolve along the canonical cloud chain
+        stage, canon = layout.resolve_cloud_stage(plot_dir, plot_uid,
+                                                  prefer=source)
+        if canon is None:
+            raise FileNotFoundError(f"placement cloud not found: {las_path}")
+        las_path, source = canon, stage
 
     xyz, cols = read_canonical_las(las_path, level="plot")
     sem = cols["semantic_code"].astype(int)
@@ -505,30 +518,14 @@ def build_stem_map(csv_path, plot_dir=None,
     with open(bbox_path, "w") as f:
         json.dump(bbox_doc, f, indent=2)
 
-    # per-tree crops + semantic masks
-    n_written = 0
-    for t, (c0, r0, c1, r1) in per_tree.items():
-        uid = _tree_uid(t, csv_path)
-        crop = stem_map[r0:r1 + 1, c0:c1 + 1]
-
-        # mask = filled stem cross-section from the skeleton discs (union across
-        # the band), rasterized on the full grid then cropped. This is a solid
-        # disc, not a ring: interior cells are set even with no points present.
-        full_mask = grid.rasterize_discs(tree_discs[int(t)], value=1)
-        mask = full_mask[r0:r1 + 1, c0:c1 + 1].astype(np.uint8)
-
-        x0 = grid.x_min + c0 * grid.cell
-        y0 = grid.y_max - r0 * grid.cell
-        _write_geotiff(os.path.join(
-            trees_dir, f"{plot_uid}_tree_{uid}_stem_map_bounding_box.tif"),
-            crop, x0, y0, grid.cell, anchor=anchor)
-        _write_geotiff(os.path.join(
-            trees_dir, f"{plot_uid}_tree_{uid}_stem_map_semantic_mask.tif"),
-            mask, x0, y0, grid.cell, anchor=anchor)
-        n_written += 1
+    # per-tree crops + masks are NOT written (item W32: individual trees
+    # carry no deep_learning/ folder); per_tree/tree_discs above only size
+    # the plot bounding boxes
 
     # link from the plot scene JSON
     rel = f"{plot_uid}/plot_placement"
+    root = os.path.dirname(os.path.abspath(plot_dir))
+    src_rel = os.path.relpath(las_path, root).replace(os.sep, "/")
     stem_map_meta = {
         "raster": f"{rel}/{raster_name}",
         "bounding_boxes": f"{rel}/{bbox_name}",
@@ -537,7 +534,7 @@ def build_stem_map(csv_path, plot_dir=None,
         "band_half_thickness_m": float(threshold),
         "bbox_padding_px": pad,
         "band_z_range_m": [round(z_lo, 3), round(z_hi, 3)],
-        "source_cloud": f"{rel}/{os.path.basename(las_path)}",
+        "source_cloud": src_rel,
         "raster_size": {"width": grid.width, "height": grid.height},
         "n_trees_with_stem": len(boxes),
         "mask_rule": "branch-order-0 points only (branch_code == 1); trees "
@@ -559,7 +556,7 @@ def build_stem_map(csv_path, plot_dir=None,
               f"{cell_size*100:g} cm, band {z_lo:.2f}-{z_hi:.2f} m, "
               f"{band.sum():,} band points, {len(boxes)} stems, "
               f"{len(excluded_boxes)} excluded (below-band fork), "
-              f"{n_written} tree crops+masks")
+              f"source {source}")
     return stem_map_meta
 
 

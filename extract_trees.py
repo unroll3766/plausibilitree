@@ -33,19 +33,17 @@ import layout
 from las import read_canonical_las, export_canonical_las
 
 # resolution order for --source understory (the default): the
-# furthest-processed plot cloud present
-_RESOLUTION = ("understory", "terrain", "trimmed", "raw")
+# furthest-processed plot cloud present (single definition in layout.py,
+# shared with the retention stage, item W33)
+_RESOLUTION = layout.CLOUD_STAGES
 
 
 def _resolve_source(plot_dir: str, plot_uid: str, source: str) -> str | None:
     """The concrete plot-cloud variant to slice."""
     if source != "understory":
         return source
-    for cand in _RESOLUTION:
-        p = layout.plot_path(plot_dir, plot_uid, f"{cand}_las", create=False)
-        if os.path.exists(p):
-            return cand
-    return None
+    stage, _p = layout.resolve_cloud_stage(plot_dir, plot_uid)
+    return stage
 
 
 def _skeleton_index(plot_dir: str, plot_uid: str) -> dict:

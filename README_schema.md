@@ -12,6 +12,13 @@ Point rows are always `x, y, z` plus these extra dims.
 
 ## Plot-level clouds
 
+The pipeline produces up to four plot-cloud variants — raw, trimmed, terrain,
+understory — but only the **last processed one is kept** (item W33): the final
+pipeline stage (`retain_cloud.py`) deletes the earlier variants from
+`plot_placement/las/`, so a finished plot has a single cloud (understory when
+the understory stage ran, else terrain, else trimmed, else raw). Derived
+stages resolve a missing preferred source along the same chain.
+
 | dim | dtype | meaning |
 |---|---|---|
 | `tree_id` | int32 | 0 if not a tree; otherwise the FIA-helper tree id |

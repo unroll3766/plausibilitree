@@ -124,12 +124,19 @@ adds facts specific to this repository.
   plot cloud now carries branch_code so the default raw-source stem map can
   apply the order-0 rule), W29 (2026-11-14: CHM mask is a filled canopy
   footprint — filled 2D convex hull of each tree's foliage points, unioned
-  with the point cells — for band 2, per-tree canopy masks and the plot
-  instance label; taller crown wins overlaps; degenerate hulls contribute
-  point cells only), W30 (2026-11-14: vary_env.py — per-plot env draws for a
-  batch of plots; terrain ranges reused from replicate.py; shrub+grass
-  cover drawn jointly with T ~ U[min(BA/A,0.5), max(1-BA/A,0.5)] and a
-  uniform split, manifest vary_env_manifest.json).
+  with the point cells — for band 2 and the plot instance label; taller
+  crown wins overlaps; degenerate hulls contribute point cells only), W30
+  (2026-11-14: vary_env.py — per-plot env draws for a batch of plots; terrain
+  ranges reused from replicate.py; shrub+grass cover drawn jointly with
+  T ~ U[min(BA/A,0.5), max(1-BA/A,0.5)] and a uniform split, manifest
+  vary_env_manifest.json), W32 (2026-11-27: individual trees and shrubs carry
+  no deep_learning/ folder — per-object volume labels, stem/canopy rasters
+  and canopy bbox/hull JSONs are gone; plot-level plot_placement/
+  deep_learning/ stays), W33 (2026-11-27: cloud retention — only the last
+  processed plot cloud is kept, understory > terrain > trimmed > raw; the
+  final pipeline stage retain_cloud.py deletes the earlier clouds and prunes
+  the scene JSON links; derived stages resolve a retained-away source along
+  the same chain).
 - Open: W8 (HELIOS++), W9 (polygon mesh), W10 (downed woody debris), W20
   (param editor: derive a dictionary from a tree list), W26 (tree
   skeleton viewer helper), W31 (2026-11-14: no Section 8.6 schema
@@ -138,9 +145,13 @@ adds facts specific to this repository.
   decide restore-vs-relax and add validation; see Plausibilitree.md
   Section 11).
 - Owner rulings (2026-11 review round): deep learning is out of scope —
-  normalize.py and the per-shrub deep_learning volume labels are retired,
-  the remaining per-tree/plot deep_learning artifacts stay; at a fork the
-  larger daughter keeps the parent order (radius, ties by stem length).
+  normalize.py and the per-shrub deep_learning volume labels are retired;
+  at a fork the larger daughter keeps the parent order (radius, ties by
+  stem length). Owner ruling (2026-11-27, supersedes the review round's
+  "per-tree/plot deep_learning artifacts stay" for the per-object level):
+  individual trees and shrubs get no deep_learning/ folder (only plot-level
+  plot_placement/deep_learning/ remains), and only the last processed plot
+  cloud is kept (understory > terrain > trimmed > raw; W32/W33).
 - Owner ruling (2026-11-07): no record of trimmed points or branches is
   kept anywhere — no flags, no summaries, no counts, no collision logs,
   no pre-trim volume variants. The trimmed skeleton/cloud *is* the

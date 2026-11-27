@@ -132,6 +132,37 @@ def run_checks(fixroot, plot_dir):
               np.allclose(sk["base_xy"], [row["X"], row["Y"]], atol=1e-9),
               f"{sk['base_xy']} vs ({row['X']}, {row['Y']})")
 
+    print("== A2. cloud retention + per-object deep_learning removal (W32/W33) ==")
+    las_files = sorted(os.listdir(os.path.join(place, "las")))
+    check("plot las dir holds only the surviving (understory) cloud",
+          las_files == [f"{uid_tag}_understory.laz"], str(las_files))
+    pf = scene.get("plot_files", {})
+    cloud_keys = sorted(k for k in pf if k.endswith("_las"))
+    check("scene plot_files links only the surviving cloud",
+          cloud_keys == ["understory_las"], str(cloud_keys))
+    for block in ("stem_map", "canopy_map"):
+        check(f"scene {block} source_cloud re-pointed at the survivor",
+              scene.get(block, {}).get("source_cloud") == pf.get("understory_las"),
+              str(scene.get(block, {}).get("source_cloud")))
+    check("scene understory cloud link still resolves",
+          os.path.exists(os.path.join(
+              fixroot, scene["understory"]["plot_understory_las"])))
+    check("scene terrain cloud link pruned (terrain cloud retained away)",
+          "plot_terrain_las" not in scene.get("terrain", {}),
+          str(scene.get("terrain", {}).get("plot_terrain_las")))
+    obj_dl = glob.glob(os.path.join(plot_dir, "individual_*", "*",
+                                    "deep_learning"), recursive=True)
+    check("no per-object deep_learning dir anywhere (W32)",
+          obj_dl == [], str(obj_dl[:2]))
+    check("plot-level deep_learning still present (map stages ran)",
+          os.path.isdir(os.path.join(place, "deep_learning")))
+    obj_las = glob.glob(os.path.join(plot_dir, "individual_*", "**",
+                                     "*.la[sz]"), recursive=True)
+    # fixture extracts from the trimmed source, so trees only (shrub crops
+    # are an understory-source feature of extract_trees)
+    check("per-object extraction clouds still written (one per tree)",
+          len(obj_las) == len(table), f"{len(obj_las)} files")
+
     print("== B. cloud <-> skeleton <-> info JSON ==")
     for _, row in table.iterrows():
         uid = str(row["TREE_UID"])
@@ -189,8 +220,10 @@ def run_checks(fixroot, plot_dir):
               abs(vol - reported) < 1e-3)
 
     print("== D. branch_id encoding ==")
-    xyz, cols = read_canonical_las(
-        os.path.join(place, "las", f"{uid_tag}_trimmed.laz"), level="plot")
+    # W33: only the surviving plot cloud exists; resolve it via the chain
+    _stage, plot_cloud_las = layout.resolve_cloud_stage(plot_dir, uid_tag)
+    check("surviving plot cloud resolves", _stage == "understory", str(_stage))
+    xyz, cols = read_canonical_las(plot_cloud_las, level="plot")
     bid = cols.get("branch_id")
     check("branch_id dim present", bid is not None)
     if bid is not None:
@@ -544,15 +577,13 @@ def run_checks(fixroot, plot_dir):
                 check(f"{lkey} labels all three planted trees",
                       set(np.unique(arr).tolist()) >= {1, 2, 3},
                       str(np.unique(arr).tolist()))
-        shrub_tifs = [rp for rp in glob.glob(
-            os.path.join(gd, "individual_shrubs", "plot_geo_shrub_*",
-                         "deep_learning", "**", "*.tif"), recursive=True)]
-        check("anchored plot produced shrub raster exports",
-              len(shrub_tifs) > 0, f"{len(shrub_tifs)} tifs")
-        for rp in shrub_tifs[:4]:
-            with rasterio.open(rp) as src:
-                check(f"shrub raster CRS is EPSG:4326 ({os.path.basename(rp)})",
-                      src.crs is not None and src.crs.to_epsg() == 4326)
+        shrub_dl = glob.glob(os.path.join(gd, "individual_shrubs", "**",
+                                          "deep_learning"), recursive=True)
+        check("anchored plot writes no per-shrub deep_learning rasters (W32)",
+              shrub_dl == [], str(shrub_dl[:2]))
+        glas = sorted(os.listdir(os.path.join(gplace, "las")))
+        check("anchored plot retains only the understory cloud (W33)",
+              glas == ["plot_geo_understory.laz"], str(glas))
         # DTM GeoTIFF: compound CRS + absolute heights
         dtif = layout.plot_path(gd, "plot_geo", "dtm_tif", create=False)
         check("DTM GeoTIFF written for the anchored plot",
@@ -611,6 +642,13 @@ def run_checks(fixroot, plot_dir):
                                             f"{cuid}_info.json")))
         check("core-only run writes no deep_learning rasters",
               not os.path.exists(os.path.join(cplace, "deep_learning")))
+        clas = sorted(os.listdir(os.path.join(cplace, "las")))
+        check("core-only run (no understory) retains only the terrain cloud (W33)",
+              clas == [f"{cuid}_terrain.laz"], str(clas))
+        ckeys = sorted(k for k in cscene.get("plot_files", {})
+                       if k.endswith("_las"))
+        check("core-only scene links only the surviving (terrain) cloud",
+              ckeys == ["terrain_las"], str(ckeys))
         check("core-only scene links no map artifacts",
               not any(("stem" in k or "canopy" in k)
                       for k in cscene.get("plot_files", {})),
@@ -636,7 +674,10 @@ def run_checks(fixroot, plot_dir):
 
     # ---- extraction: crops == tree_id slices of the plot cloud (item W6) --
     print("== L. individual extraction (spec Section 5, item W6) ==")
-    plot_cloud_las = os.path.join(place, "las", f"{uid_tag}_trimmed.laz")
+    # W33: the plot cloud on disk is the survivor (understory); the extracted
+    # crops came from the trimmed cloud pre-drape, so x-y must match exactly
+    # and z differs by the per-tree terrain drape (a uniform shift)
+    _st, plot_cloud_las = layout.resolve_cloud_stage(plot_dir, uid_tag)
     pxyz, pcols = read_canonical_las(plot_cloud_las, level="plot")
     scene = json.load(open(os.path.join(place, "textual",
                                          f"{uid_tag}_scene.json")))
@@ -645,14 +686,21 @@ def run_checks(fixroot, plot_dir):
         sk = json.load(open(os.path.join(treed(uid), "textual",
                                          f"{uid_tag}_{uid}_trimmed_skeleton.json")))
         tid = int(sk["tree_id"])
-        ext, _cols = read_canonical_las(
+        ext, ecols = read_canonical_las(
             os.path.join(treed(uid), "las", f"{uid_tag}_{uid}_trimmed.laz"),
             level="tree")
-        sel = pxyz[pcols["tree_id"] == tid]
-        check(f"{uid} extracted crop == plot-cloud tree_id slice",
-              ext.shape == sel.shape
-              and np.allclose(ext, sel, atol=1e-9),
-              f"{ext.shape} vs {sel.shape}")
+        sel = pcols["tree_id"] == tid
+        dz = ext[:, 2] - pxyz[sel][:, 2]
+        # x-y allow 1 mm: the survivor cloud is a re-encoded (different LAS
+        # offset) copy of the source, so quantization shifts by < scale/2
+        check(f"{uid} extracted crop == plot-cloud tree_id slice "
+              "(x-y to 1 mm, z uniformly draped)",
+              ext.shape == pxyz[sel].shape
+              and np.allclose(ext[:, :2], pxyz[sel][:, :2], atol=1e-3)
+              and float(np.ptp(dz)) < 1e-3
+              and np.array_equal(ecols["semantic_code"],
+                                 pcols["semantic_code"][sel]),
+              f"{ext.shape} vs {pxyz[sel].shape}")
         links = scene["trees"].get(uid, {})
         check(f"{uid} scene links the extracted trimmed cloud",
               "trimmed_las" in links, str(links))
@@ -680,15 +728,29 @@ def run_checks(fixroot, plot_dir):
           str(sm_meta.get("excluded_trees_inline")))
 
     # band 2 of the plot stem raster == cells with a branch_code==1 band point
-    # of a non-excluded tree, recomputed from the raw plot cloud
-    rxyz, rcols = read_canonical_las(os.path.join(place, "las",
-                                                  f"{uid_tag}_raw.laz"),
-                                     level="plot")
-    rtid = rcols["tree_id"].astype(int)
-    rcode = rcols["branch_code"].astype(int)
-    check("raw plot cloud carries real branch_code values (not all 0)",
-          set(np.unique(rcode).tolist()) - {0} != set(),
-          str(np.unique(rcode).tolist()))
+    # of a non-excluded tree. W33: the raw cloud the map was built from has
+    # been retained away, so recover raw z on the surviving cloud by undoing
+    # the per-tree terrain drape (shift_t = DTM(base_xy_t) - min z of tree t
+    # in the trimmed source; the per-tree extracted trimmed clouds still
+    # carry those exact pre-drape points).
+    from terrain import DTM
+    sxyz, scols = read_canonical_las(plot_cloud_las, level="plot")
+    stid = scols["tree_id"].astype(int)
+    scode = scols["branch_code"].astype(int)
+    check("surviving plot cloud carries real branch_code values (not all 0)",
+          set(np.unique(scode).tolist()) - {0} != set(),
+          str(np.unique(scode).tolist()))
+    dtm = DTM.read_asc(os.path.join(place, "textual", f"{uid_tag}_dtm.asc"))
+    shift = {}
+    for tid, uid in uid_of.items():
+        ex, _ = read_canonical_las(
+            os.path.join(treed(uid), "las", f"{uid_tag}_{uid}_trimmed.laz"),
+            level="tree")
+        row = table[table["TREE_UID"].astype(str) == uid].iloc[0]
+        g = float(dtm.sample(np.array([float(row["X"])]),
+                             np.array([float(row["Y"])]))[0])
+        shift[tid] = g - float(ex[:, 2].min())
+    raw_z = sxyz[:, 2] - np.array([shift.get(int(t), 0.0) for t in stid])
     feat = layout.plot_path(plot_dir, uid_tag, "stem_feature_raw", create=False)
     with rasterio.open(feat) as src:
         b1, b2 = src.read(1), src.read(2)
@@ -697,27 +759,27 @@ def run_checks(fixroot, plot_dir):
     grid = RasterGrid(x0, y1 - b1.shape[0] * cell, x0 + b1.shape[1] * cell,
                       y1, cell)
     grid.width, grid.height = b1.shape[1], b1.shape[0]     # pin to raster
-    band = (rxyz[:, 2] >= z_lo) & (rxyz[:, 2] <= z_hi)
-    sel = band & (rtid != 0) & (rcode == 1) & ~np.isin(rtid, excl)
-    exp = (grid.counts(rxyz[sel, 0], rxyz[sel, 1]) > 0).astype(np.uint16)
+    band = (raw_z >= z_lo) & (raw_z <= z_hi)
+    sel = band & (stid != 0) & (scode == 1) & ~np.isin(stid, excl)
+    exp = (grid.counts(sxyz[sel, 0], sxyz[sel, 1]) > 0).astype(np.uint16)
     check("stem map band 2 == order-0 band points of non-excluded trees "
-          "(recomputed from the raw cloud)",
+          "(recomputed on the retained cloud with the drape undone)",
           np.array_equal(exp, b2),
           f"raster cells={int((b2 > 0).sum())} expected={int((exp > 0).sum())}")
 
-    # per-tree stem masks exist exactly for non-excluded trees with order-0
-    # geometry in the band; the plot instance label never names an excluded tree
+    # per-tree stem masks are not written anymore (W32); the plot instance
+    # label never names an excluded tree
     expect_labels = {t for t, s in skels.items() if t not in excl
                      and stem_discs_in_band(s, z_lo, z_hi,
                                             orders=polyline_orders(s))}
-    have_labels = {t for t in skels
-                   if os.path.exists(layout.tree_path(
-                       plot_dir, uid_tag, uid_of[t], "stem_label_raw",
-                       create=False))}
-    check("per-tree stem masks exist exactly for non-excluded trees with "
-          "order-0 stems in the band",
-          have_labels == expect_labels,
-          f"have={sorted(have_labels)} expected={sorted(expect_labels)}")
+    check("no per-tree stem mask rasters written (W32)",
+          not glob.glob(os.path.join(plot_dir, "individual_trees", "*",
+                                     "deep_learning", "**", "*.tif"),
+                        recursive=True))
+    check("expected non-excluded order-0 stem trees all have stem boxes",
+          {b["tree_id"] for b in sm_meta.get("bounding_boxes_inline", [])}
+          == expect_labels,
+          str(sorted({b["tree_id"] for b in sm_meta.get("bounding_boxes_inline", [])})))
     lab = layout.plot_path(plot_dir, uid_tag, "stem_label_raw", create=False)
     with rasterio.open(lab) as src:
         lab_arr = src.read(1)
@@ -751,59 +813,47 @@ def run_checks(fixroot, plot_dir):
         exp_mask |= (cgrid.counts(cxyz[m, 0], cxyz[m, 1]) > 0).astype(np.uint16)
         if h is not None:
             cgrid.rasterize_polygon(h, out=exp_mask, value=1)
+    # exact equality holds for the source cloud; from the retained survivor
+    # (re-encoded with a different LAS offset) hull-boundary cells can flip
+    # by < scale/2, so allow a tiny symmetric difference
+    n_diff = int(np.count_nonzero(exp_mask.astype(np.float32) != cb2))
     check("canopy band 2 == union of filled per-tree foliage hulls "
-          "(recomputed from the raw cloud)",
-          np.array_equal(exp_mask.astype(np.float32), cb2),
-          f"raster cells={int((cb2 > 0).sum())} expected={int((exp_mask > 0).sum())}")
+          "(recomputed from the retained cloud; boundary flips <= 0.1%)",
+          n_diff <= max(16, int(1e-3 * max(1, int((cb2 > 0).sum())))),
+          f"raster cells={int((cb2 > 0).sum())} expected={int((exp_mask > 0).sum())} diff={n_diff}")
     folcells = cgrid.counts(cxyz[cfol, 0], cxyz[cfol, 1]) > 0
     check("canopy band 2 is binary and covers every foliage-point cell",
           set(np.unique(cb2).tolist()) <= {0, 1}
           and not np.any(folcells & (cb2 <= 0)))
 
-    # per-tree canopy masks == that tree's filled hull cropped to its buffered bbox
-    n_mask_checks = 0
-    for _, row in table.iterrows():
-        uid = str(row["TREE_UID"])
-        hp = layout.tree_path(plot_dir, uid_tag, uid, "canopy_hull_json",
-                              create=False)
-        bp = layout.tree_path(plot_dir, uid_tag, uid, "canopy_bbox_json",
-                              create=False)
-        lp = layout.tree_path(plot_dir, uid_tag, uid, "canopy_label_raw",
-                              create=False)
-        if not (os.path.exists(hp) and os.path.exists(bp)
-                and os.path.exists(lp)):
-            continue
-        hull_doc = json.load(open(hp))
-        bbox_doc = json.load(open(bp))
-        tid = int(hull_doc["tree_id"])
-        # recompute from the raw cloud (the JSON footprint is 4-dp rounded)
-        m = cfol & (ctid == tid)
-        full = (cgrid.counts(cxyz[m, 0], cxyz[m, 1]) > 0).astype(np.uint16)
-        h = hulls.get(tid)
+    # per-tree canopy geometry lives in the scene's inline records (W32: no
+    # per-tree deep_learning files are written); stored footprints must match
+    # the recomputed hulls to 4 dp
+    cm_meta = scene.get("canopy_map", {})
+    hulls_inline = {int(h["tree_id"]): h
+                    for h in cm_meta.get("hulls_inline", [])}
+    boxes_inline = {int(b["tree_id"]): b
+                    for b in cm_meta.get("bounding_boxes_inline", [])}
+    check("scene canopy_map inlines per-tree hull + bbox records for every tree",
+          set(hulls_inline) == set(hulls) == set(boxes_inline),
+          f"hulls={sorted(hulls_inline)} boxes={sorted(boxes_inline)} "
+          f"recomputed={sorted(hulls)}")
+    for tid, h in hulls.items():
+        doc = hulls_inline.get(tid, {})
+        fp = doc.get("footprint_xy")
         if h is not None:
-            cgrid.rasterize_polygon(h, out=full, value=1)
-        # the stored footprint matches the recomputed hull to 4 dp
-        fp = hull_doc.get("footprint_xy")
-        if h is not None:
-            check(f"{uid} hull JSON footprint_xy == recomputed hull (4 dp)",
+            # 1 mm: recomputed from the retained cloud, whose re-encoding
+            # shifts x-y by < LAS scale/2 vs the stored 4-dp footprint
+            check(f"tree {tid} inline hull footprint_xy == recomputed hull (1 mm)",
                   fp is not None and len(fp) == len(h)
-                  and all(abs(a[0] - b[0]) <= 5e-5 and abs(a[1] - b[1]) <= 5e-5
+                  and all(abs(a[0] - b[0]) <= 1e-3 and abs(a[1] - b[1]) <= 1e-3
                           for a, b in zip(sorted(fp), sorted(h.tolist()))))
         else:
-            check(f"{uid} hull JSON marks the degenerate footprint",
-                  hull_doc.get("footprint_degenerate") is True and fp == [])
-        bb = bbox_doc["bbox_pixel_buffered"]
-        crop = full[bb["row_min"]:bb["row_max"] + 1,
-                    bb["col_min"]:bb["col_max"] + 1]
-        with rasterio.open(lp) as src:
-            got = src.read(1)
-        check(f"{uid} per-tree canopy mask == filled hull crop",
-              got.shape == crop.shape
-              and np.array_equal(got, crop.astype(got.dtype)),
-              f"{got.shape} vs {crop.shape} cells {int((got>0).sum())}/{int((crop>0).sum())}")
-        n_mask_checks += 1
-    check("per-tree canopy masks checked for every tree with a canopy",
-          n_mask_checks == len(hulls), f"{n_mask_checks} vs {len(hulls)}")
+            check(f"tree {tid} inline hull marks the degenerate footprint",
+                  doc.get("footprint_degenerate") is True and fp == [])
+    check("no per-tree canopy map rasters/JSONs written (W32)",
+          not glob.glob(os.path.join(plot_dir, "individual_trees", "*",
+                                     "deep_learning"), recursive=True))
 
     # plot instance canopy label: only real tree ids, and every labelled cell
     # lies inside some tree's filled footprint
@@ -813,11 +863,10 @@ def run_checks(fixroot, plot_dir):
     check("canopy instance label ids are a subset of the plot's tree ids",
           set(np.unique(clab_arr).tolist()) - {0} <= set(hulls),
           str(np.unique(clab_arr).tolist()))
-    # the instance label is built from the RAW cloud (restructure's raw_pts),
-    # so recompute footprints from it, not from the canopy source cloud
-    rxyz2, rcols2 = read_canonical_las(os.path.join(place, "las",
-                                                    f"{uid_tag}_raw.laz"),
-                                       level="plot")
+    # the instance label is built from the plot's foliage points; recompute
+    # footprints from the surviving cloud (W33 — the drape is vertical, so
+    # x-y are identical to the raw cloud's)
+    rxyz2, rcols2 = read_canonical_las(plot_cloud_las, level="plot")
     rfol = rcols2["semantic_code"].astype(int) == _schema.SEM_FOLIAGE
     rtid = rcols2["tree_id"].astype(int)
     union_fp = np.zeros(cb1.shape, dtype=bool)
@@ -827,8 +876,12 @@ def run_checks(fixroot, plot_dir):
         h = canopy_footprint_hull(rxyz2[m, :2])
         if h is not None:
             union_fp |= cgrid.rasterize_polygon(h, value=1).astype(bool)
-    check("every canopy-label cell lies inside a filled footprint",
-          not np.any((clab_arr > 0) & ~union_fp))
+    # boundary cells can flip by the LAS re-encoding of the retained cloud;
+    # allow a tiny fraction outside the recomputed union
+    n_out = int(np.count_nonzero((clab_arr > 0) & ~union_fp))
+    check("every canopy-label cell lies inside a filled footprint (<= 0.1% boundary flips)",
+          n_out <= max(16, int(1e-3 * max(1, int((clab_arr > 0).sum())))),
+          f"{n_out} of {int((clab_arr > 0).sum())} label cells outside")
 
 
 if __name__ == "__main__":

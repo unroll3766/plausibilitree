@@ -77,17 +77,21 @@ def build_understory(csv_path, plot_dir=None, *, dtm_path=None, seed=0,
                      grass_patch_scale=5.0, grass_candidate_density=200.0,
                      canopy_attenuation=0.3,
                      shrub_outputs=True,
-                     shrub_canopy_cell_size=0.25, shrub_stem_cell_size=0.25,
                      verbose=True):
     plot_uid = os.path.splitext(os.path.basename(csv_path))[0]
     if plot_dir is None:
         plot_dir = os.path.join(os.path.dirname(os.path.abspath(csv_path)), plot_uid)
 
-    terr_las = layout.plot_path(plot_dir, plot_uid, "terrain_las", create=False)
-    if not os.path.exists(terr_las):
+    # source cloud: the terrain cloud, falling back along the pre-understory
+    # chain when it has been retained away (item W33)
+    terr_stage, terr_las = layout.resolve_cloud_stage(
+        plot_dir, plot_uid, prefer="terrain",
+        order=("terrain", "trimmed", "raw"))
+    if terr_las is None:
         raise FileNotFoundError(
-            f"{plot_uid}: terrain cloud not found ({terr_las}). Run terrain.py "
-            f"before understory.py.")
+            f"{plot_uid}: no terrain/trimmed/raw cloud found in "
+            f"{layout.plot_las_dir(plot_dir)}. Run terrain.py before "
+            f"understory.py.")
 
     txyz, tcols = read_canonical_las(terr_las, level="plot")
     tcls = tcols["classification"].astype(np.uint8)
@@ -213,15 +217,12 @@ def build_understory(csv_path, plot_dir=None, *, dtm_path=None, seed=0,
          "height_above_ground": all_hag},
         level="plot")
 
-    # per-shrub individual outputs (clouds, volume JSON, canopy + DBH maps)
+    # plot-level shrub index (per-shrub deep_learning maps retired, item W32)
     n_shrub_files = 0
     if shrub_outputs and shrub_geom:
         from shrub_outputs import build_shrub_outputs
-        n_shrub_files = build_shrub_outputs(
-            plot_dir, plot_uid, shrub_geom,
-            canopy_cell_size=shrub_canopy_cell_size,
-            stem_cell_size=shrub_stem_cell_size,
-            verbose=verbose)
+        n_shrub_files = build_shrub_outputs(plot_dir, plot_uid, shrub_geom,
+                                             verbose=verbose)
 
     # record in scene
     if os.path.exists(scene_path):
@@ -287,11 +288,9 @@ def main():
     ap.add_argument("--grass-patch-scale", type=float, default=5.0)
     ap.add_argument("--grass-candidate-density", type=float, default=200.0)
     ap.add_argument("--canopy-attenuation", type=float, default=0.3)
-    # per-shrub individual outputs
+    # plot-level shrub index
     ap.add_argument("--no-shrub-outputs", action="store_true",
-                    help="skip writing per-shrub individual outputs")
-    ap.add_argument("--shrub-canopy-cell-size", type=float, default=0.25)
-    ap.add_argument("--shrub-stem-cell-size", type=float, default=0.25)
+                    help="skip writing the plot-level shrub index")
     args = ap.parse_args()
 
     for path in args.csv:
@@ -306,9 +305,7 @@ def main():
             grass_patch_scale=args.grass_patch_scale,
             grass_candidate_density=args.grass_candidate_density,
             canopy_attenuation=args.canopy_attenuation,
-            shrub_outputs=not args.no_shrub_outputs,
-            shrub_canopy_cell_size=args.shrub_canopy_cell_size,
-            shrub_stem_cell_size=args.shrub_stem_cell_size)
+            shrub_outputs=not args.no_shrub_outputs)
 
 
 if __name__ == "__main__":

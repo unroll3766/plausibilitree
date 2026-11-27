@@ -1,7 +1,10 @@
 # Canopy height map + 3D canopy geometry
 
-Stage 5: a canopy height model (CHM) raster of the placed plot, plus per-tree 3D
-canopy bounding boxes, convex hulls, crops, masks, and a total canopy volume.
+Stage 5: a plot-level canopy height model (CHM) raster of the placed plot, plus
+per-tree 3D canopy bounding boxes, convex hulls, and a total canopy volume.
+Per-tree crops/masks are not written (item W32 — individual trees carry no
+deep_learning/ folder); the per-tree geometry lives in the plot-level combined
+JSONs, which restructure inlines into the scene block.
 
 ```
 python canopy_map.py plot_11519.csv --chm-resolution 0.01
@@ -14,9 +17,6 @@ plot_11519/
     plot_11519_raw_placement_canopy_bounding_box.json       per-tree 3D bbox
     plot_11519_raw_placement_canopy_convex_hull.json        per-tree 3D hull
     plot_11519_scene.json                                   gains a "canopy_map" block
-  individual_trees/
-    plot_11519_tree_<UID>_canopy_bounding_box.tif           CHM cropped to bbox+buffer
-    plot_11519_tree_<UID>_canopy_semantic_mask.tif          canopy mask, same size
 ```
 
 ## The CHM raster
@@ -24,8 +24,11 @@ plot_11519/
 A 2-band top-down (x-y) raster. Band 1's value in each cell is the **height of
 the highest point** falling in it, and **0** where no point falls (no tree).
 Band 2 is the canopy mask (see below). Built from all
-points of the placed scene `plot_placement/<PLOT_UID>_raw.laz`, so it is the top
-surface of the whole plot. Since every tree sits with its base at z = 0 and
+points of the placed scene `plot_placement/<PLOT_UID>_raw.laz` (use
+`--source trimmed` for the trimmed cloud; when the flat clouds are gone —
+post-restructure or after cloud retention, item W33 — the first existing of
+understory > terrain > trimmed > raw in the canonical `las/` dir is used), so
+it is the top surface of the whole plot. Since every tree sits with its base at z = 0 and
 placement only shifts x-y, the value is height above ground directly. Written as
 a 2-band float32 GeoTIFF (DEFLATE-compressed, geotransform embedded, same
 writer as the stem map). Default cell size 0.05 m (`--chm-resolution`). Each band-1

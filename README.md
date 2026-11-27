@@ -144,18 +144,21 @@ plots/
 │                                    parameters, incl. plot geometry)
 └── plot_<UID>/
     ├── plot_placement/
-    │   ├── las/                    plot-level clouds: raw, trimmed, terrain,
-    │   │                           understory
+    │   ├── las/                    the last processed plot cloud only
+    │   │                           (understory > terrain > trimmed > raw;
+    │   │                           earlier variants are deleted by the
+    │   │                           retain_cloud.py stage, item W33)
     │   ├── textual/                scene JSON (links every artifact), manifest,
     │   │                           info JSON, DTM crop, shrub index
     │   └── deep_learning/          plot-level stem_map / canopy_map
-    │                               feature+label rasters
+    │                               feature+label rasters (the only
+    │                               deep_learning output, item W32)
     ├── individual_trees/<TREE_UID>/
-    │   ├── las/                    per-tree clouds (same four variants)
-    │   ├── textual/                generation + skeleton JSONs, DTM crop
-    │   └── deep_learning/          per-tree stem_map / canopy_map
-    │                               feature+label rasters
-    └── individual_shrubs/<SHRUB_UID>/   shrub clouds + maps (if understory ran)
+    │   ├── las/                    per-tree cloud (extraction stage only)
+    │   └── textual/                generation + skeleton JSONs, info JSON,
+    │                               DTM crop
+    └── individual_shrubs/<SHRUB_UID>/   shrub info JSON (+ cloud if the
+                                        extraction stage ran); no maps
 ```
 
 The plot's `*_scene.json` links every artifact with relative paths, so a loader

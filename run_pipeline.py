@@ -8,10 +8,13 @@ those tables and runs the processing stages, in order, for every one:
 
     generate_trees -> assemble_plot -> restructure -> terrain
                     (always; flat plane when no DTM is configured)
-                    -> understory (opt.) -> build_info
+                    -> understory (opt.) -> build_info -> retain_cloud
     derived, opt-in (spec Section 5): stem_map (--stem-map),
                     canopy_map (--canopy-map), extraction
                     (--extract-trees)
+
+retain_cloud is always last (spec item W33): only the last processed plot
+cloud (understory > terrain > trimmed > raw) is kept in plot_placement/las/.
 
 Terrain always runs per spec Section 3.3: a --dtm file or --generate-dtm
 selects the relief, and neither means the None topography (a flat plane at
@@ -281,6 +284,11 @@ def run_pipeline(plotdir, *,
                  "--grass-voxel", grass_voxel,
                  "--voxel-threshold", voxel_threshold]
     stages.append(("build_info.py", lambda c: [c, *info_args]))
+
+    # retention is always last (spec item W33): once build_info has consumed
+    # every cloud, keep only the last processed plot cloud and prune the
+    # scene JSON's cloud links
+    stages.append(("retain_cloud.py", lambda c: [c]))
 
     ok, failed = [], []
     if any_env:

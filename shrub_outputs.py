@@ -1,17 +1,16 @@
 """
 shrub_outputs.py: per-shrub individual outputs, mirroring the per-tree ones.
 
-For every shrub in a plot this writes, under individual_shrubs/<tag>/:
-  las/<tag>_raw.las          the shrub's own points only
-  las/<tag>_understory.las   the shrub + surrounding context (crop of the scene)
-  deep_learning/canopy_map/...  crown CHM + bbox/hull (foliage-style, from shrub pts)
-  deep_learning/stem_map/...    breast-height (DBH-band) cross-section (may be empty)
+For every shrub in a plot this writes the plot-level shrub index
+(plot_placement/textual/<plot>_shrub_index.json) carrying each shrub's
+geometry and sampled-shape volumes; from there build_info.py copies them
+into each shrub's info JSON under individual_shrubs/<tag>/textual/.
 
-Each shrub's volume is NOT a per-object file (2026-11 review, item W24):
-the sampled-shape volumes (primitive + mesh) plus the geometry are carried
-by the plot-level shrub index
-(plot_placement/textual/<plot>_shrub_index.json) and, from there, into each
-shrub's info JSON (build_info.py).
+Each shrub's volume is NOT a per-object file (2026-11 review, item W24),
+and individual shrubs carry NO deep_learning/ folder (owner ruling
+2026-11-27, item W32): no per-shrub canopy/stem rasters or bbox/hull JSONs
+are written. Per-shrub clouds are not written here either (item W6): the
+extraction stage crops them from the plot cloud on demand.
 """
 
 from __future__ import annotations
@@ -21,23 +20,17 @@ import os
 
 import numpy as np
 
-import georef
 import layout
 import schema
-from las import read_canonical_las, export_canonical_las
-from stem_map import RasterGrid, _write_geotiff, BREAST_HEIGHT_M, STEM_SECTION
-from canopy_map import canopy_hull
+from las import read_canonical_las
 
 
 def _shrub_uid(sid):
     return f"{int(sid):03d}"
 
 
-def build_shrub_outputs(plot_dir, plot_uid, shrub_geom,
-                        canopy_cell_size=0.25, stem_cell_size=0.25,
-                        dbh_height=BREAST_HEIGHT_M, dbh_threshold=STEM_SECTION,
-                        verbose=False):
-    """Write per-shrub outputs from the plot understory cloud.
+def build_shrub_outputs(plot_dir, plot_uid, shrub_geom, verbose=False):
+    """Write the plot-level shrub index from the plot understory cloud.
 
     shrub_geom: {shrub_id: {height_m, width_m, center_xy, primitive_volume_m3,
                             mesh_volume_m3, ...}} from gen_shrub_layer.
@@ -64,14 +57,8 @@ def build_shrub_outputs(plot_dir, plot_uid, shrub_geom,
         n_pts = int(mine.sum())
 
         # (per-shrub sub-clouds retired, item W6: the plot understory
-        # cloud + shrub_id are the record; extraction crops them on demand)
-
-        # ---- canopy map (crown envelope from shrub points) ----
-        _shrub_canopy_map(plot_dir, plot_uid, uid, xyz[mine], canopy_cell_size)
-
-        # ---- DBH/stem map (breast-height band cross-section; may be empty) ----
-        _shrub_stem_map(plot_dir, plot_uid, uid, xyz[mine], stem_cell_size,
-                        dbh_height, dbh_threshold)
+        # cloud + shrub_id are the record; extraction crops them on demand.
+        # Per-shrub deep_learning maps are gone too, item W32.)
 
         # full per-shrub record for the plot-level index: the geometry and
         # the sampled-shape volumes (primitive + mesh) that build_info
@@ -98,68 +85,5 @@ def build_shrub_outputs(plot_dir, plot_uid, shrub_geom,
                    "shrubs": shrub_index}, f, indent=2)
 
     if verbose:
-        print(f"{plot_uid}: wrote {written} individual shrub outputs")
+        print(f"{plot_uid}: wrote shrub index with {written} shrub(s)")
     return written
-
-
-def _shrub_canopy_map(plot_dir, plot_uid, uid, pts, cell_size):
-    """Crown CHM + convex-hull/bbox JSON for a single shrub."""
-    if len(pts) < 1:
-        return
-    anchor = georef.load_anchor(plot_dir, plot_uid)
-    x, y, z = pts[:, 0], pts[:, 1], pts[:, 2]
-    grid = RasterGrid(x.min(), y.min(), x.max(), y.max(), cell_size)
-    # CHM feature: max height per cell
-    col, row = grid.to_pixel(x, y)
-    chm = np.zeros((grid.height, grid.width), dtype=np.float32)
-    flat = row * grid.width + col
-    order = np.argsort(z)
-    chm.reshape(-1)[flat[order]] = z[order].astype(np.float32)
-    x0, y0 = grid.x_min, grid.y_max
-    _write_geotiff(layout.shrub_path(plot_dir, plot_uid, uid, "canopy_feature_raw"),
-                   chm, x0, y0, grid.cell, anchor=anchor)
-    # label mask: cells with any shrub point
-    mask = (chm > 0).astype(np.uint8)
-    _write_geotiff(layout.shrub_path(plot_dir, plot_uid, uid, "canopy_label_raw"),
-                   mask, x0, y0, grid.cell, anchor=anchor)
-    # bbox + hull JSON
-    bbox = {"x_min": float(x.min()), "x_max": float(x.max()),
-            "y_min": float(y.min()), "y_max": float(y.max()),
-            "z_min": float(z.min()), "z_max": float(z.max())}
-    with open(layout.shrub_path(plot_dir, plot_uid, uid, "canopy_bbox_json"), "w") as f:
-        json.dump({"shrub_id": int(uid), "bbox_world": bbox}, f, indent=2)
-    hull = {"shrub_id": int(uid)}
-    if len(pts) >= 4:
-        try:
-            _, _, vol, area = canopy_hull(pts)
-            hull.update({"convex_hull_volume_m3": float(vol),
-                         "convex_hull_area_m2": float(area)})
-        except Exception:
-            hull.update({"convex_hull_volume_m3": None, "convex_hull_area_m2": None})
-    with open(layout.shrub_path(plot_dir, plot_uid, uid, "canopy_hull_json"), "w") as f:
-        json.dump(hull, f, indent=2)
-
-
-def _shrub_stem_map(plot_dir, plot_uid, uid, pts, cell_size, dbh_height, threshold):
-    """Breast-height band cross-section for a shrub (DBH-map analog).
-
-    Uses the same DBH band parameters as trees. A shrub has no trunk, so this is
-    often empty or a small patch near the shrub's mid-height -- that's expected
-    and intentional (kept for parity with the tree DBH map).
-    """
-    if len(pts) < 1:
-        return
-    z = pts[:, 2]
-    z0 = z.min()
-    band = (z >= z0 + dbh_height - threshold) & (z <= z0 + dbh_height + threshold)
-    x, y = pts[:, 0], pts[:, 1]
-    grid = RasterGrid(x.min(), y.min(), x.max(), y.max(), cell_size)
-    feat = grid.counts(x[band], y[band]) if band.any() else \
-        np.zeros((grid.height, grid.width), dtype=np.uint16)
-    x0, y0 = grid.x_min, grid.y_max
-    anchor = georef.load_anchor(plot_dir, plot_uid)
-    _write_geotiff(layout.shrub_path(plot_dir, plot_uid, uid, "stem_feature_raw"),
-                   feat, x0, y0, grid.cell, anchor=anchor)
-    mask = (feat > 0).astype(np.uint8)
-    _write_geotiff(layout.shrub_path(plot_dir, plot_uid, uid, "stem_label_raw"),
-                   mask, x0, y0, grid.cell, anchor=anchor)

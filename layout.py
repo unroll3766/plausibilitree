@@ -11,19 +11,25 @@ Layout (per plot):
       individual_trees/
         PLOT_UID_TREE_UID/
           textual/          generation + skeleton JSONs
-          las/              raw / trimmed clouds
-          deep_learning/
-            volume/labels/          per-tree volume JSON
-            stem_map/features|labels
-            canopy_map/features|labels   (+ per-tree bbox & hull JSONs)
+          las/              per-tree cloud (extraction stage only)
+      individual_shrubs/
+        PLOT_UID_shrub_SHRUB_UID/
+          textual/          shrub info JSONs
+          las/              per-shrub cloud (extraction stage only)
       plot_placement/
         textual/            manifest.csv, scene JSON
-        las/                raw / trimmed clouds
+        las/                the last processed cloud only (see CLOUD_STAGES)
+        rasters/            plot DTM GeoTIFF
         deep_learning/
-          volume/labels/            plot volume JSON
-          stem_map/features|labels
+          stem_map/features|labels      plot-level only (derived)
           canopy_map/features|labels
 
+Individual trees and shrubs carry NO deep_learning/ folder (owner ruling
+2026-11-27, spec item W32): the plot-level plot_placement/deep_learning/
+is the only deep-learning output. Cloud retention (item W33): only the
+last processed plot cloud is kept — the newest of understory > terrain >
+trimmed > raw (CLOUD_STAGES below); the retain_cloud.py stage deletes the
+earlier variants after the pipeline's final stage.
 
 Clouds are canonically LAZ: filenames end in `.laz` and laspy compresses /
 decompresses transparently through the `lazrs` backend. The path helpers
@@ -53,22 +59,6 @@ _TREE = {
     "trimmed_las":        ("las", "{tag}_trimmed.laz"),
     "terrain_las":        ("las", "{tag}_terrain.laz"),
     "understory_las":     ("las", "{tag}_understory.laz"),
-
-    "volume_label":       ("deep_learning/volume/labels", "{tag}_volume.json"),
-
-    "stem_feature_raw":   ("deep_learning/stem_map/features",
-                           "{tag}_stem_bounding_box_raw.tif"),
-    "stem_label_raw":     ("deep_learning/stem_map/labels",
-                           "{tag}_stem_mask_raw.tif"),
-
-    "canopy_feature_raw": ("deep_learning/canopy_map/features",
-                           "{tag}_canopy_bounding_box_raw.tif"),
-    "canopy_label_raw":   ("deep_learning/canopy_map/labels",
-                           "{tag}_canopy_mask_raw.tif"),
-    "canopy_bbox_json":   ("deep_learning/canopy_map/labels",
-                           "{tag}_canopy_bounding_box.json"),
-    "canopy_hull_json":   ("deep_learning/canopy_map/labels",
-                           "{tag}_canopy_convex_hull.json"),
 }
 
 
@@ -85,8 +75,6 @@ _PLOT = {
     "terrain_las":        ("las", "{tag}_terrain.laz"),
     "understory_las":     ("las", "{tag}_understory.laz"),
 
-    "volume_label":       ("deep_learning/volume/labels", "{tag}_volume.json"),
-
     "stem_feature_raw":   ("deep_learning/stem_map/features",
                            "{tag}_stem_map_raw.tif"),
     "stem_label_raw":     ("deep_learning/stem_map/labels",
@@ -101,29 +89,15 @@ _PLOT = {
 
 
 # ---------------------------------------------------------------------------
-# Shrub-level artifacts (mirrors trees; shrubs have raw / understory
-# clouds, canopy + DBH(stem) maps, and a per-shrub volume carried by the
-# plot shrub index). Shrubs have no trimmed/skeleton stage, and their
-# volume JSON is not a deliverable (2026-11 review, item W24).
+# Shrub-level artifacts: shrubs have raw / understory clouds and a per-shrub
+# volume carried by the plot shrub index. Shrubs have no trimmed/skeleton
+# stage, no volume JSON (2026-11 review, item W24) and no deep_learning/
+# folder (owner ruling 2026-11-27, item W32).
 # ---------------------------------------------------------------------------
 
 _SHRUB = {
     "raw_las":            ("las", "{tag}_raw.laz"),
     "understory_las":     ("las", "{tag}_understory.laz"),
-
-    "stem_feature_raw":   ("deep_learning/stem_map/features",
-                           "{tag}_stem_bounding_box_raw.tif"),
-    "stem_label_raw":     ("deep_learning/stem_map/labels",
-                           "{tag}_stem_mask_raw.tif"),
-
-    "canopy_feature_raw": ("deep_learning/canopy_map/features",
-                           "{tag}_canopy_bounding_box_raw.tif"),
-    "canopy_label_raw":   ("deep_learning/canopy_map/labels",
-                           "{tag}_canopy_mask_raw.tif"),
-    "canopy_bbox_json":   ("deep_learning/canopy_map/labels",
-                           "{tag}_canopy_bounding_box.json"),
-    "canopy_hull_json":   ("deep_learning/canopy_map/labels",
-                           "{tag}_canopy_convex_hull.json"),
 }
 
 
@@ -153,6 +127,44 @@ def cloud_file(directory: str, base: str) -> str:
     if not os.path.exists(laz) and os.path.exists(legacy):
         return legacy
     return laz
+
+
+# ---------------------------------------------------------------------------
+# Plot-cloud stage chain and retention (spec item W33). CLOUD_STAGES is the
+# processing order raw -> trimmed -> terrain -> understory, listed
+# newest-first: retention keeps the first entry that exists and derived
+# stages resolve a missing preferred source along the same order.
+# ---------------------------------------------------------------------------
+
+CLOUD_STAGES = ("understory", "terrain", "trimmed", "raw")
+
+
+def plot_las_dir(plot_dir: str) -> str:
+    return os.path.join(plot_dir, PLOT_PLACEMENT, "las")
+
+
+def existing_cloud_stages(plot_dir: str, plot_uid: str) -> list:
+    """Plot-cloud stages that currently exist on disk, newest first."""
+    d = plot_las_dir(plot_dir)
+    return [s for s in CLOUD_STAGES
+            if os.path.exists(cloud_file(d, f"{plot_uid}_{s}"))]
+
+
+def resolve_cloud_stage(plot_dir: str, plot_uid: str, prefer=None,
+                        order=CLOUD_STAGES):
+    """(stage, path) of the plot cloud to use: `prefer` when its file exists,
+    else the first existing stage in `order` (default: newest first).
+    (None, None) when no plot cloud exists at all."""
+    if prefer:
+        p = plot_path(plot_dir, plot_uid, f"{prefer}_las", create=False)
+        if os.path.exists(p):
+            return prefer, p
+    d = plot_las_dir(plot_dir)
+    for s in order:
+        p = cloud_file(d, f"{plot_uid}_{s}")
+        if os.path.exists(p):
+            return s, p
+    return None, None
 
 
 def shrub_dir(plot_dir: str, plot_uid: str, shrub_uid: str) -> str:

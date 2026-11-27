@@ -1,7 +1,8 @@
 # Stem map raster
 
-Stage 4: rasterise a breast-height cross-section of the placed plot into a stem
-map for deep learning, with per-tree bounding boxes and semantic masks.
+Stage 4: rasterise a breast-height cross-section of the placed plot into a
+plot-level stem map (the only deep-learning output; per-tree crops/masks are
+not written, item W32), with per-tree bounding boxes.
 
 ```
 python stem_map.py plot_11519.csv --stem-resolution 0.01
@@ -13,9 +14,6 @@ plot_11519/
     plot_11519_raw_placement_stem_map.tif                  count raster (GeoTIFF)
     plot_11519_raw_placement_stem_map_bounding_boxes.json  per-tree stem bboxes
     plot_11519_scene.json                                  gains a "stem_map" link
-  individual_trees/
-    plot_11519_tree_<UID>_stem_map_bounding_box.tif        raster cropped to bbox
-    plot_11519_tree_<UID>_stem_map_semantic_mask.tif       stem mask, same size
 ```
 
 ## What the raster is
@@ -27,18 +25,21 @@ points** falling in each cell. Band 2 is the stem **mask**: 1 only where a
 an order-0 element per spec Section 7.4) lies in the slab — never ground,
 shrub/grass, foliage or higher-order branch-stem returns. Built from the
 placed scene `plot_placement/<PLOT_UID>_raw.laz` (use `--source trimmed` for
-the trimmed cloud instead; the raw plot cloud carries `branch_code` from
-assembly, so the order-0 rule applies on either source).
+the trimmed cloud instead; when neither flat cloud exists any more
+(post-restructure, or after cloud retention, item W33), the first existing of
+understory > terrain > trimmed > raw in the canonical `las/` dir is used.
+The raw plot cloud carries `branch_code` from assembly, so the order-0 rule
+applies on any source).
 
 Two mask rules (spec Section 5, item W28):
 
 - **Order 0 only.** Only branch-order-0 points enter the mask. The
-  skeleton-derived masks (per-tree semantic masks, plot instance label) use
-  only order-0 trunk polylines — a fork daughter with order ≥ 1 never
-  contributes, even where it crosses the band.
+  skeleton-derived plot instance label uses only order-0 trunk polylines —
+  a fork daughter with order ≥ 1 never contributes, even where it crosses
+  the band.
 - **Below-band forks excluded.** A tree with any fork below the DBH range
   (split height < DBH_HT − STEM_SECTION, here < 1.12 m) is excluded from the
-  stem map mask entirely: no band-2 cells, no per-tree crop/mask. It is
+  stem map mask entirely: no band-2 cells, no instance-label pixels. It is
   listed under `excluded_trees` in the bounding-box JSON (and the scene
   block) with its lowest below-band fork height, so the exclusion is
   auditable rather than silent.

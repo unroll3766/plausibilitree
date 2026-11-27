@@ -23,19 +23,17 @@ PLOT_UID/
   individual_trees/
     PLOT_UID_TREE_UID/
       textual/        generation.json, raw_skeleton.json, trimmed_skeleton.json
-      las/            raw.laz, trimmed.laz
-      deep_learning/
-        volume/labels/            volume.json
-        stem_map/features/        stem_bounding_box_raw.tif
-        stem_map/labels/          stem_mask_raw.tif
-        canopy_map/features/      canopy_bounding_box_raw.tif
-        canopy_map/labels/        canopy_mask_raw.tif
-                                  canopy_bounding_box.json, canopy_convex_hull.json
+      las/            per-tree cloud, only if the extraction stage ran
+  individual_shrubs/
+    PLOT_UID_shrub_SHRUB_UID/
+      textual/        shrub info JSONs (understory stage)
+      las/            per-shrub cloud, only if the extraction stage ran
   plot_placement/
     textual/          manifest.csv, PLOT_UID_scene.json
-    las/              raw.laz, trimmed.laz
-    deep_learning/
-      volume/labels/            PLOT_UID_volume.json
+    las/              raw.laz, trimmed.laz (terrain/understory variants are
+                      added by their stages; after the pipeline's final stage
+                      only the last processed one is retained, item W33)
+    deep_learning/    plot-level only (item W32):
       stem_map/features/        PLOT_UID_stem_map_raw.tif
       stem_map/labels/          PLOT_UID_stem_mask_raw.tif
       canopy_map/features/      PLOT_UID_canopy_map_raw.tif
@@ -45,28 +43,33 @@ PLOT_UID/
 `TREE_UID` files are prefixed with `PLOT_UID_TREE_UID` (e.g.
 `plot_11519_003_raw.laz`); plot files with `PLOT_UID`.
 
+Individual trees and shrubs carry **no** `deep_learning/` folder (owner
+ruling 2026-11-27, item W32): the per-tree/per-shrub map crops, masks and
+bbox/hull JSONs the map stages used to emit into the flat tree dirs are
+deleted here instead of moved, and the plot-level `plot_placement/
+deep_learning/` is the only deep-learning output.
+
 ## What moves vs. what's derived
 
 **Moved** (renamed into place, not copied): the per-tree generation/skeleton
-JSONs, raw/trimmed clouds, and the stem/canopy crop + mask TIFFs; the plot-level
-clouds, manifest, scene JSON, and the stem-map and canopy-map feature rasters.
+JSONs; the plot-level clouds, manifest, scene JSON, and the stem-map and
+canopy-map feature rasters.
+
+**Deleted** (not deliverables): the staged per-tree raw/trimmed clouds and
+the per-tree stem/canopy crop + mask TIFFs (items W6 / W32).
 
 **Derived here** (new artifacts the layout calls for that the stages didn't
 emit):
 
-- **Per-tree `volume.json`** — that tree's convex-hull canopy volume, `raw` and
-  (if the trimmed cloud exists) `trimmed`, plus its bbox volume. Recomputed from
-  the branch points.
-- **Per-tree `canopy_bounding_box.json` / `canopy_convex_hull.json`** — split
-  out of the plot-level combined files the canopy stage produced (which have no
-  home in the new layout and are removed after splitting).
-- **Plot-level `volume.json`** — total canopy volume summed over trees, `raw`
-  and `trimmed` (equal to the sum of the per-tree files).
 - **Plot-level `stem_mask_raw.tif` / `canopy_mask_raw.tif`** — the label rasters
   that pair with the existing feature rasters (see below).
 
-The plot-level stem bounding-box list (no dedicated file in the new layout) is
-folded into the scene JSON under `stem_map.bounding_boxes_inline`.
+The plot-level stem bounding-box list is folded into the scene JSON under
+`stem_map.bounding_boxes_inline` (with `excluded_trees_inline`); the canopy
+stage's combined bbox/hull records are folded in under
+`canopy_map.bounding_boxes_inline` / `canopy_map.hulls_inline` (they used to
+be split into per-tree JSONs — retired with W32; the per-tree DTM crops in
+terrain.py key off the inline bbox record).
 
 ## Plot-level masks (features ↔ labels)
 
