@@ -245,7 +245,7 @@ def find_skeletons(path: str) -> list:
 def run_gui(paths: list):
     import tkinter as tk
     from tkinter import ttk, filedialog
-    from matplotlib import Figure
+    from matplotlib.figure import Figure
     from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 
     class Viewer(tk.Tk):

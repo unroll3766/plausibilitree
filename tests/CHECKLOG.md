@@ -331,3 +331,10 @@ Re-entries only when behavior changes. Long-form narrative lives in
   viewer headless flags. CLI-flag sweep vs argparse found no real stale
   flags (remaining --radius/--source/etc. hits are cross-references to other
   tools' flags). check.py clean; run_all.py exit 0, 437 PASS 0 FAIL.
+- 2026-11-27 — skeleton_viewer.py GUI launch fix: run_gui imported Figure
+  from the top-level matplotlib package (ImportError; Figure lives in
+  matplotlib.figure, as scene_editor/param_editor already do). Fixed; GUI
+  smoke-launched on this box (DISPLAY=:0) in file and directory mode — both
+  ran clean until killed by timeout, no traceback; headless --render still
+  fine. New suite probe pins the import path. check.py clean; run_all.py
+  exit 0, 438 PASS 0 FAIL.

@@ -1027,6 +1027,14 @@ def check_skeleton_viewer(keep: bool = False):
             check("non-skeleton JSON refused at load", False)
         except ValueError:
             check("non-skeleton JSON refused at load", True)
+        # GUI import-path regression: Figure lives in matplotlib.figure, not
+        # the top-level package (run_gui must not ImportError at launch)
+        import inspect
+        from matplotlib.figure import Figure as _Fig  # noqa: F401
+        gui_src = inspect.getsource(sv.run_gui)
+        check("GUI imports Figure from matplotlib.figure (not top-level)",
+              "from matplotlib.figure import Figure" in gui_src
+              and "from matplotlib import Figure" not in gui_src)
     finally:
         if not keep:
             shutil.rmtree(tmp, ignore_errors=True)
