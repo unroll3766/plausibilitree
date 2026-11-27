@@ -13,42 +13,76 @@ The tree simulator at the core is [Simple Synth Tree](#about--citation)
 
 ## Quickstart
 
-The synthesis workflow is two commands (one if you bring your own tree
-tables); training lives in the companion project:
+Three steps: look at the committed demo, generate your own plots, inspect
+the results. Set up the conda env once, then run every command through the
+wrapper:
 
 ```bash
-pip install -r requirements.txt
-
-# 1. (optional) tree lists: raw FIA TREE table -> one canonical plot_<UID>.csv
-#    tree list per plot (spec Section 8.1; --format tree-list-json for the
-#    JSON form, --format sst-csv for the legacy table)
-python fia_helper.py CA_TREE_SMALL.csv -o plots -r 15 --seed 42
-
-# 2. + 3. generate forests and their outputs:
-#    per-tree clouds -> assembled plot -> stem/canopy maps -> canonical
-#    layout -> (optional terrain + understory) -> info JSONs
-python run_pipeline.py plots --radius 15 --seed 42
-#    terrain always runs (flat plane by default; --generate-dtm or --dtm
-#    for relief), add --understory for shrubs and grass
-#    (normalization is out of scope: the DL side owns it)
-
-# 3.+4. cache and train: see the companion project
-#    ../SimpleSynthForest-DL  (ae_data build -> train_ae / tune_ae / ...)
+conda env create -n ssf -f requirements.txt     # once (pip install -r requirements.txt also works)
+# below: <script> means "conda run -n ssf python <script>"
 ```
 
-`python run_pipeline.py plots` alone reproduces the documented defaults once
-`plots/` holds `plot_*` tree lists (minimal CSV per plot, or the JSON form;
-legacy SST tables still work).
+### Step 0 — explore the committed demo (nothing to generate)
+
+`examples/plot_demo` is a fully processed demo plot committed to the repo
+([examples/README.md](examples/README.md)):
+
+```bash
+conda run -n ssf python scene_editor.py examples                 # scene GUI: terrain/shrubs/grass + 3D view
+conda run -n ssf python skeleton_viewer.py examples/plot_demo     # page through the demo trees' skeletons
+# a plot cloud (.laz) opens in CloudCompare, or recolor it first:
+conda run -n ssf python colorize_plot.py examples/plot_demo/plot_placement/las/plot_demo_understory.laz out.laz
+```
+
+### Step 1 — tree lists (from FIA data, or write your own)
+
+Primary route — raw FIA `TREE` table to one canonical `plot_<UID>.csv` per
+plot:
+
+```bash
+conda run -n ssf python fia_helper.py CA_TREE_SMALL.csv -o plots -r 15 --seed 42
+```
+
+No FIA data? Write the `plot_<UID>.csv` yourself — the 6-column contract
+(TREE_UID, X, Y, DBH, HT, TREE_CODE) is in
+[README_fia_helper.md](README_fia_helper.md); the pipeline reads only those
+tables.
+
+### Step 2 — run the pipeline (one command)
+
+```bash
+conda run -n ssf python run_pipeline.py plots --radius 15 --seed 42 \
+    --points-per-metre 256 --generate-dtm --understory --stem-map --canopy-map --extract-trees
+```
+
+This is the documented default run — the same command regenerates
+`examples/plot_demo`. Every other flag is optional (stage switches and
+tuning knobs); the full reference is `run_pipeline.py --help` and
+[README_run_pipeline.md](README_run_pipeline.md). Terrain always runs
+(flat plane by default; `--generate-dtm`/`--dtm` for relief), `--understory`
+adds shrubs and grass. Normalization is out of scope: the DL side owns it.
+Training lives in the companion project `../SimpleSynthForest-DL`.
+
+### Step 3 — inspect the output
+
+| You have | Open it with |
+|---|---|
+| plot / per-tree cloud (`.laz`) | CloudCompare, or `colorize_plot.py in.laz out.laz` to recolor first |
+| scene JSON (`plot_<UID>_scene.json`) | `conda run -n ssf python scene_editor.py <plot dir>` (GUI) |
+| skeleton JSON (per tree) | `conda run -n ssf python skeleton_viewer.py <skeleton.json \| plot dir>` (GUI) |
+| parameter dictionary (`data/functional_groups.json`) | `conda run -n ssf python param_editor.py data/functional_groups.json` (GUI) |
+| env sidecars / manifests | any text editor; see [README_vary_env.md](README_vary_env.md) |
+
 Pass `--seed` consistently across commands you run by hand; the orchestrator
-defaults to 42, the stage scripts to 0. `python check.py` sanity-checks the
-codebase after any edit.
+defaults to 42, the stage scripts to 0. `conda run -n ssf python check.py`
+sanity-checks the codebase after any edit.
 
 ## How it fits together
 
 ```
-FIA TREE csv ──fia_helper──▶ plots/plot_<UID>.json       (module 1, optional;
+FIA TREE csv ──fia_helper──▶ plots/plot_<UID>.csv       (module 1, optional;
                                    │                      canonical tree list,
-                                   │                      --format sst-csv = legacy)
+                                   │                      --format tree-list-json = alternate)
                  generate_trees    │  one labelled cloud per tree, through the
                                    │  generator module contract (sst per -g;
                                    ▼  SST internals in sst_generator.py)
@@ -171,28 +205,48 @@ switch remain readable without regeneration.
 
 ## Documentation index
 
+**Run it**
+
 | Topic | File |
 |---|---|
-| Feature checklist (what exists, for a rebuild/port) | [CHECKLIST.md](CHECKLIST.md) |
+| This file (quickstart, workflow, output layout) | README.md |
 | Demo plot (committed, ready to explore) | [examples/README.md](examples/README.md) |
-| Tree lists from FIA | [README_fia_helper.md](README_fia_helper.md) |
-| Environment replicates | [README_replicate.md](README_replicate.md) |
-| Per-plot environment draws (batch) | [README_vary_env.md](README_vary_env.md) |
-| Interactive parameter editor | [README_param_editor.md](README_param_editor.md) |
-| Interactive scene editor (terrain/shrubs/grass) | [README_scene_editor.md](README_scene_editor.md) |
-| Tree skeleton viewer | [README_skeleton_viewer.md](README_skeleton_viewer.md) |
-| Orchestrator | [README_run_pipeline.md](README_run_pipeline.md) |
+| Orchestrator (all flags) | [README_run_pipeline.md](README_run_pipeline.md) |
+| Tree lists from FIA (column contract) | [README_fia_helper.md](README_fia_helper.md) |
+
+**Viewers, editors, and the on-disk vocabulary**
+
+| Topic | File |
+|---|---|
+| Scene editor GUI | [README_scene_editor.md](README_scene_editor.md) |
+| Parameter editor GUI | [README_param_editor.md](README_param_editor.md) |
+| Tree skeleton viewer GUI | [README_skeleton_viewer.md](README_skeleton_viewer.md) |
+| Point-cloud schema + what each file contains | [README_schema.md](README_schema.md) |
+
+**Stage reference** (one page per module; every stage also has `--help`)
+
+| Topic | File |
+|---|---|
 | Tree generation | [README_generation.md](README_generation.md) |
 | Scene assembly + trimming | [README_assembly.md](README_assembly.md) |
 | Stem map | [README_stem_map.md](README_stem_map.md) |
 | Canopy map | [README_canopy_map.md](README_canopy_map.md) |
 | Canonical layout move | [README_restructure.md](README_restructure.md) |
-| Terrain | [README_terrain.md](README_terrain.md) |
-| Understory | [README_understory.md](README_understory.md) |
-| Shrub outputs | [README_shrub_outputs.md](README_shrub_outputs.md) |
+| Terrain / DTM | [README_terrain.md](README_terrain.md) |
+| Understory + shrub outputs | [README_understory.md](README_understory.md), [README_shrub_outputs.md](README_shrub_outputs.md) |
 | Info JSONs | [README_build_info.md](README_build_info.md) |
-| Point-cloud schema | [README_schema.md](README_schema.md) |
-| Deep learning (separate project) | `../SimpleSynthForest-DL/README.md` |
+| Environment replicates / per-plot env draws | [README_replicate.md](README_replicate.md), [README_vary_env.md](README_vary_env.md) |
+
+**Spec, rebuild checklist, and QA history** (not needed to run the pipeline)
+
+| Topic | File |
+|---|---|
+| Specification of record (Section 11 = gap register) | [Plausibilitree.md](Plausibilitree.md) |
+| Upstream design notes | [notes.md](notes.md) |
+| From-scratch rebuild checklist (for a reimplementation/port) | [CHECKLIST.md](CHECKLIST.md) |
+| Verification history | [VERIFICATION_LOG.md](VERIFICATION_LOG.md), [tests/CHECKLOG.md](tests/CHECKLOG.md) |
+
+**Deep learning (separate project)** — `../SimpleSynthForest-DL/README.md`
 
 ## Requirements
 

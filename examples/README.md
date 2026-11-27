@@ -5,8 +5,9 @@ you can explore the pipeline's outputs — or the [scene editor](README_scene_ed
 — without generating anything first:
 
 ```
-python scene_editor.py examples        # open the demo in the scene editor
-python colorize_plot.py examples/plot_demo/plot_placement/las/plot_demo_understory.laz out.laz
+conda run -n ssf python scene_editor.py examples        # open the demo in the scene editor
+conda run -n ssf python skeleton_viewer.py examples/plot_demo   # page through the trees' skeletons
+conda run -n ssf python colorize_plot.py examples/plot_demo/plot_placement/las/plot_demo_understory.laz out.laz
 ```
 
 It contains four trees — two cascading hardwoods (`SPLIT_NUM 1:5`) and two
@@ -21,7 +22,7 @@ rasters. The full canonical layout is present; see
 [README_run_pipeline.md](../README_run_pipeline.md) to reproduce it:
 
 ```
-python run_pipeline.py examples --radius 15 --seed 42 --points-per-metre 256 \
+conda run -n ssf python run_pipeline.py examples --radius 15 --seed 42 --points-per-metre 256 \
     --generate-dtm --understory --stem-map --canopy-map --extract-trees
 ```
 
