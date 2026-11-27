@@ -142,10 +142,13 @@ adds facts specific to this repository.
   fia_helper.ensure_param_schema — called by load_func_group_db and the
   param editor's load/save — fills documented-default keys with null plus a
   stderr warning, hard-errors on any other missing Section 8.6 key, and
-  always writes the full key set on save).
+  always writes the full key set on save), W26 (2026-11-27:
+  skeleton_viewer.py — standalone Tkinter + matplotlib 3D skeleton viewer
+  with radius/ID/angle/order toggles, zoom/rotate, render-to-png/jpeg, and a
+  headless test-covered core).
 - Open: W8 (HELIOS++), W9 (polygon mesh), W10 (downed woody debris), W20
-  (param editor: derive a dictionary from a tree list), W26 (tree
-  skeleton viewer helper). See Plausibilitree.md Section 11.
+  (param editor: derive a dictionary from a tree list). See
+  Plausibilitree.md Section 11.
 - Owner rulings (2026-11 review round): deep learning is out of scope —
   normalize.py and the per-shrub deep_learning volume labels are retired;
   at a fork the larger daughter keeps the parent order (radius, ties by

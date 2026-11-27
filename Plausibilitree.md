@@ -427,13 +427,21 @@ geometry) is skipped and recorded in the manifest's `errors` list -- one
 bad table does not cancel the batch -- and the run exits nonzero if any
 table failed.
 
-### 6.6 Tree skeleton viewer — **[planned]** (item W26)
+### 6.6 Tree skeleton viewer — **[implemented]** (item W26)
 
-A 3D GUI helper that loads a tree skeleton JSON (raw or trimmed). Toggles:
-branch radii (cylinders vs polylines), branch ID display, branch angle
-display, branch-order colorization; zoom/rotate/pan; render the current
-view to .png/.jpeg. Input: one skeleton JSON. Output: TBD (2026-11
-review, item 11 — helper module noted; full implementation TBD).
+`skeleton_viewer.py`: a 3D GUI helper (Tkinter + matplotlib 3D pane, same
+pattern as the scene editor) that loads a tree skeleton JSON — raw or
+trimmed; given a plot directory it pages through the plot's trees. Toggles:
+**radius** (each segment drawn as a true cylinder with its taper radius
+instead of a polyline), **branch ID** (element/branch UID labels at segment
+midpoints), **branch angle** (each branch's angle from its parent stem at
+the joint, in degrees), and **branch-order colorization** (with legend).
+Wheel zoom, mouse rotate, reset view; **Render** writes the current view to
+`<skeleton>_view.png` / `.jpeg` next to the input unless another path is
+chosen — the rendered image is the only output file. The headless core
+(`load_skeleton`, `skeleton_segments`, `draw_skeleton`, `build_figure`,
+`render_view`) is display-free and test-covered; `--render out.png` renders
+without opening the GUI.
 
 ## 7. Generator module contract (with Simple Synth Tree)
 
@@ -1063,7 +1071,7 @@ matches the design).
 | W23 | Shrubs inside the plot footprint (2026-11 review items 6, 7) | circular plots seeded shrubs over the bounding square, and the disc clip removed whole corner shrubs while their records persisted (0-point shrubs, null bb/neighborhood). Shrub cells are constrained to the plot disc; a shrub with no surviving points is dropped with a warning (Section 3.4) | closed |
 | W24 | Shrub volume label + shrub info cleanup (2026-11 review items 7, 8) | remove per-shrub deep_learning volume labels (volume lives in the shrub info JSON and the plot shrub index); drop dbh_m and the always-null volume_m3.voxel key; VOL_SHRUB is summed from the per-shrub info JSONs (Section 8.4) | closed |
 | W25 | Tree info convex hull + realized DBH (2026-11 review items 9, 10) | generation.json's realized record carries the taper-implied DBH; the per-tree canopy convex-hull volume extension (null unless the optional canopy-map stage ran) is removed (Sections 7.1, 8.4) | closed |
-| W26 | Tree skeleton viewer helper (2026-11 review item 11) | 3D GUI skeleton JSON viewer: radius/ID/angle toggles, branch-order colorization, zoom/rotate, render to png/jpeg (Section 6.6). Full implementation TBD | open |
+| W26 | Tree skeleton viewer helper (2026-11 review item 11) | 3D GUI skeleton JSON viewer: radius/ID/angle toggles, branch-order colorization, zoom/rotate, render to png/jpeg (Section 6.6). Implemented as skeleton_viewer.py (2026-11-27): standalone Tkinter + matplotlib 3D helper with a headless test-covered core; radius toggle draws true tapered cylinders via one Poly3DCollection; angle toggle labels each branch's angle from its parent stem; render writes <skeleton>_view.png/.jpeg beside the input | closed |
 | W27 | Review-round housekeeping (2026-11 review items 1, 3) | pin utm in requirements.txt (notes.md comments say the pipeline uses the utm library); drop the redundant --basis stem (it is the default) from quickstart instructions | closed |
 | W28 | Stem-map mask rules (2026-11 review follow-up on the stem map export) | only branch-order-0 points enter the stem map mask (`branch_code == 1`): band 2 of the plot raster, the plot-level instance label and the per-tree semantic masks are built from order-0 geometry only; a tree with any split below the DBH range (fork height < DBH_HT - STEM_SECTION) is excluded from every stem map mask (listed in the bounding-box JSON / scene block as excluded, no per-tree crop or mask). The assembled raw plot cloud now carries `branch_code` (previously default 0) so the default raw-source stem map can apply the order-0 rule (Sections 5, 7.4, 8.3) | closed |
 | W29 | CHM mask filled like the stem map (2026-11 review follow-up on the canopy map) | the canopy mask is a filled footprint, not point-occupancy: band 2 of the CHM, the per-tree canopy masks and the plot-level instance label are built from each tree's filled 2D convex hull of foliage points, unioned with the point cells (interior included, cells without points included — so band 2 may exceed band 1's support); where footprints overlap the instance label goes to the taller crown; a foliage set that cannot form a hull (degenerate) contributes its point cells only (Section 5) | closed |

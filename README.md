@@ -180,6 +180,7 @@ switch remain readable without regeneration.
 | Per-plot environment draws (batch) | [README_vary_env.md](README_vary_env.md) |
 | Interactive parameter editor | [README_param_editor.md](README_param_editor.md) |
 | Interactive scene editor (terrain/shrubs/grass) | [README_scene_editor.md](README_scene_editor.md) |
+| Tree skeleton viewer | [README_skeleton_viewer.md](README_skeleton_viewer.md) |
 | Orchestrator | [README_run_pipeline.md](README_run_pipeline.md) |
 | Tree generation | [README_generation.md](README_generation.md) |
 | Scene assembly + trimming | [README_assembly.md](README_assembly.md) |

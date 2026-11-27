@@ -931,6 +931,107 @@ def pd_isna(v):
     return bool(pd.isna(v))
 
 
+def check_skeleton_viewer(keep: bool = False):
+    print("== H. skeleton viewer headless core (W26) ==")
+    import shutil
+    import tempfile
+
+    import matplotlib
+    matplotlib.use("Agg")
+    from mpl_toolkits.mplot3d.art3d import Poly3DCollection, Line3DCollection
+
+    import skeleton_viewer as sv
+    from stem_map import polyline_orders
+
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    demo = os.path.join(repo, "examples", "plot_demo", "individual_trees",
+                        "plot_demo_001", "textual")
+
+    for variant in ("raw", "trimmed"):
+        p = os.path.join(demo, f"plot_demo_001_{variant}_skeleton.json")
+        sk = sv.load_skeleton(p)
+        segs = sv.skeleton_segments(sk)
+        n_stem = sum(1 for s in segs if s["kind"] == "stem")
+        n_branch = sum(1 for s in segs if s["kind"] == "branch")
+        check(f"{variant}: segments == polylines + branches",
+              n_stem == len(sk["trunk"]["polylines"])
+              and n_branch == len(sk.get("branches", [])),
+              f"{n_stem}+{n_branch}")
+        orders = [s["order"] for s in segs if s["kind"] == "stem"]
+        check(f"{variant}: stem orders match polyline_orders",
+              orders == polyline_orders(sk), str(orders))
+        ang = [s["angle_deg"] for s in segs if s["angle_deg"] is not None]
+        check(f"{variant}: branch angles in (0, 180) deg",
+              len(ang) == n_branch
+              and all(0.0 < a < 180.0 for a in ang),
+              f"{len(ang)} angles")
+        # taper radius: base of stem 0 == base_radius_m, non-increasing up
+        s0 = next(s for s in segs if s["kind"] == "stem")
+        check(f"{variant}: stem taper radius starts at base_radius_m and "
+              "decreases",
+              abs(s0["radii"][0] - sk["base_radius_m"]) < 1e-9
+              and bool(np.all(np.diff(s0["radii"]) <= 1e-9)))
+
+    # synthetic skeleton: vertical trunk + horizontal branch -> 90 deg
+    sk = {"trunk": {"polylines": [[[0, 0, 0], [0, 0, 10]]],
+                    "segments": [{"branch_order": 0}]},
+          "elements": [{"BRANCH_UID": "T00", "BRANCH_ORDER": 0}],
+          "height_m": 10.0, "base_radius_m": 0.2,
+          "branches": [{"base": [0, 0, 5], "tip": [3, 0, 5], "height_m": 5.0,
+                        "radius_m": 0.05, "stem_index": 0, "branch_order": 1,
+                        "branch_uid": "B000"}]}
+    segs = sv.skeleton_segments(sk)
+    check("branch angle vs parent stem: horizontal branch on vertical trunk "
+          "== 90 deg",
+          segs[1]["angle_deg"] is not None
+          and abs(segs[1]["angle_deg"] - 90.0) < 1e-9,
+          str(segs[1]["angle_deg"]))
+
+    # figure construction under Agg + render to png/jpeg
+    tmp = tempfile.mkdtemp(prefix="w26_")
+    try:
+        p = os.path.join(demo, "plot_demo_001_trimmed_skeleton.json")
+        sk = sv.load_skeleton(p)
+        fig_r = sv.build_figure(sk, title="t", show_radius=True,
+                                show_ids=True, show_angles=True)
+        ax = fig_r.axes[0]
+        check("radius mode draws cylinders (Poly3DCollection, non-empty)",
+              any(isinstance(c, Poly3DCollection) and len(c.get_facecolor()) > 0
+                  for c in ax.collections))
+        check("order colorization adds a legend", ax.get_legend() is not None)
+        fig_l = sv.build_figure(sk, show_radius=False)
+        ax_l = fig_l.axes[0]
+        check("polyline mode draws lines, no cylinders",
+              any(isinstance(c, Line3DCollection) for c in ax_l.collections)
+              and not any(isinstance(c, Poly3DCollection)
+                          for c in ax_l.collections))
+        png = sv.render_view(fig_r, os.path.join(tmp, "view.png"))
+        jpg = sv.render_view(fig_r, os.path.join(tmp, "view.jpg"))
+        check("render png written with PNG signature",
+              open(png, "rb").read(4) == b"\x89PNG"
+              and os.path.getsize(png) > 10000)
+        check("render jpg written with JPEG signature",
+              open(jpg, "rb").read(2) == b"\xff\xd8"
+              and os.path.getsize(jpg) > 10000)
+        check("default render path sits next to the skeleton as _view.png",
+              sv.default_render_path(p) == p[:-len("_trimmed_skeleton.json")]
+              + "_trimmed_skeleton_view.png")
+        try:
+            sv.render_view(fig_r, os.path.join(tmp, "x.bmp"))
+            check("non-png/jpeg render refused", False)
+        except ValueError:
+            check("non-png/jpeg render refused", True)
+        try:
+            sv.load_skeleton(os.path.join(repo, "data",
+                                          "functional_groups.json"))
+            check("non-skeleton JSON refused at load", False)
+        except ValueError:
+            check("non-skeleton JSON refused at load", True)
+    finally:
+        if not keep:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main(keep: bool = False) -> int:
     print("review-round regression suite (W22-W31 probes)")
     check_shrub_placement(keep)
@@ -940,6 +1041,7 @@ def main(keep: bool = False) -> int:
     check_chm_mask_rules(keep)
     check_vary_env(keep)
     check_w31_schema(keep)
+    check_skeleton_viewer(keep)
     print()
     if fails:
         print(f"REVIEW-ROUND SUITE FAILED ({len(fails)}): {fails}")

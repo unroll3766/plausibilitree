@@ -309,3 +309,13 @@ Re-entries only when behavior changes. Long-form narrative lives in
   shipped 3-entry file); new W31 section G in the review suite (10 probes).
   check.py clean; run_all.py exit 0, 420 PASS 0 FAIL on the shipped
   dictionary, no temp patching.
+- 2026-11-27 — W26 closed: new skeleton_viewer.py (standalone Tkinter +
+  matplotlib 3D viewer for skeleton JSONs, raw/trimmed, dir paging; toggles
+  radius-cylinders/branch-IDs/branch-angles/order-colors; wheel zoom, reset
+  view, render to <skeleton>_view.png/.jpeg; headless core + --render CLI).
+  Verified: check.py clean; new section H in the review suite (16 probes:
+  segment counts vs polylines+branches, stem orders vs polyline_orders,
+  branch angles in (0,180), taper radius, synthetic 90-deg branch angle,
+  Poly3DCollection vs Line3DCollection modes, legend, png/jpg signatures,
+  render-path default, .bmp refused, non-skeleton refused); run_all.py
+  exit 0, 437 PASS 0 FAIL; CLI --render produced a 154 KB png on the demo.
