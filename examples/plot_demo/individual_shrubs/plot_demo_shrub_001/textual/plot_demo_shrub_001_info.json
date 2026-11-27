@@ -6,20 +6,20 @@
     "units": "meters",
     "bounding_box": [
       -9.270417303826457,
-      -5.584735707982478,
-      4.945782230784197,
+      -5.610475151063426,
+      4.957994671733298,
       -8.253417303826458,
-      -4.594735707982479,
-      6.403782230784197
+      -4.6204751510634265,
+      6.409994671733298
     ]
   },
   "shrub_characteristics": {
     "center": [
       -8.781152062965115,
-      -5.098749794457849
+      -5.124489237538796
     ],
     "max_width_m": 0.8916240588287788,
-    "height_of_max_width_m": 5.586676534946045,
+    "height_of_max_width_m": 5.605629816323425,
     "height_m": 0.5957157973787204,
     "volume_m3": {
       "primitive": 0.24797123015993108,
@@ -29,10 +29,10 @@
   "neighborhood": {
     "n_trees_in_bbox": 0,
     "n_other_shrubs_in_bbox": 0,
-    "target_voxel_volume_m3": 0.19600000000000004,
+    "target_voxel_volume_m3": 0.20000000000000004,
     "proportion_target_vs_other_shrubs": 1.0,
     "proportion_target_vs_trees": 1.0,
-    "proportion_target_vs_grass": 0.8448275862068966,
-    "proportion_target_vs_all_other_veg": 0.8448275862068966
+    "proportion_target_vs_grass": 0.7999999999999999,
+    "proportion_target_vs_all_other_veg": 0.7999999999999999
   }
 }

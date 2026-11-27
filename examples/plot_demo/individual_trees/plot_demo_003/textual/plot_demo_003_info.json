@@ -4,17 +4,17 @@
   "TREE_HT": 19.199750998564085,
   "TREE_X": 5.5,
   "TREE_Y": -3.0,
-  "TREE_Z": 10.752186148336113,
+  "TREE_Z": 10.752188145491164,
   "VOL_TREE": 8.595499303447502,
   "VOL_TRUNK": 0.9891026971611926,
   "VOL_BRANCH": 5.860396606286309,
   "VOL_FOLIAGE": 1.7460000000000004,
   "BOUNDING_BOX": [
     2.0345826961735423,
-    -5.664735707982478,
+    -5.664475151063426,
     0.029472907592994188,
     7.767582696173543,
-    -0.27873570798247815,
+    -0.278475151063426,
     20.383472907592992
   ],
   "meta": {
@@ -24,12 +24,12 @@
   },
   "canopy": {
     "major_axis": {
-      "length_m": 5.853973863966256,
-      "orientation_deg": 21.221619180918243
+      "length_m": 5.854335914516693,
+      "orientation_deg": 21.230742401403926
     },
     "minor_axis": {
-      "length_m": 5.322796740141766,
-      "orientation_deg": 111.22161918091825
+      "length_m": 5.32174570351191,
+      "orientation_deg": 111.23074240140393
     }
   },
   "neighborhood": {
@@ -38,7 +38,7 @@
     "target_voxel_volume_m3": 2.3040000000000007,
     "proportion_target_vs_other_trees": 0.9991326973113618,
     "proportion_target_vs_shrubs": 1.0,
-    "proportion_target_vs_grass": 0.8041884816753926,
-    "proportion_target_vs_all_other_veg": 0.8036274851761424
+    "proportion_target_vs_grass": 0.8005559416261292,
+    "proportion_target_vs_all_other_veg": 0.8
   }
 }

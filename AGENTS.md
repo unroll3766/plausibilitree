@@ -145,7 +145,13 @@ adds facts specific to this repository.
   always writes the full key set on save), W26 (2026-11-27:
   skeleton_viewer.py — standalone Tkinter + matplotlib 3D skeleton viewer
   with radius/ID/angle/order toggles, zoom/rotate, render-to-png/jpeg, and a
-  headless test-covered core).
+  headless test-covered core), W34 (2026-11-27: no degenerate sub-crown
+  branches — treesim.py clamps the widest-crown height up to the crown base
+  (h2 = max(h2, h1)) and skips any branch with zero envelope width, so every
+  recorded branch has positive radius and length; found via the skeleton
+  viewer + CC on plot_demo_004, where overlapping MIN_CAN_HT/MAX_CAN_W_HT
+  ranges drew h2 < h1 and produced zero-radius branches along the bare
+  trunk).
 - Open: W8 (HELIOS++), W9 (polygon mesh), W10 (downed woody debris), W20
   (param editor: derive a dictionary from a tree list). See
   Plausibilitree.md Section 11.

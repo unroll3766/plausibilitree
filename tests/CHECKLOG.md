@@ -338,3 +338,11 @@ Re-entries only when behavior changes. Long-form narrative lives in
   ran clean until killed by timeout, no traceback; headless --render still
   fine. New suite probe pins the import path. check.py clean; run_all.py
   exit 0, 438 PASS 0 FAIL.
+- 2026-11-27 — W34 degenerate-branch fix verified: treesim.py now clamps
+  h2 = max(h2, h1) and skips branches with rout <= 0. Unit probes (forced
+  h2<h1 ranges, 5 seeds) pass; demo regenerated via run_pipeline.py
+  (--radius 15 --seed 42 --points-per-metre 256 --generate-dtm --understory
+  --stem-map --canopy-map --extract-trees, exit 0): plot_demo_004 now has
+  h2 = h1 = 7.42, 92 branches, min radius 0.083 m, min length 0.414 m, no
+  zero-radius branches in any demo tree. run_all.py exit 0, 450 PASS 0 FAIL;
+  check.py clean.

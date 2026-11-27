@@ -1040,6 +1040,65 @@ def check_skeleton_viewer(keep: bool = False):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+# ---------------------------------------------------------------------------
+# I. NO DEGENERATE SUB-CROWN BRANCHES (W34): h2 (max canopy width height) is
+#    clamped up to h1 (crown base), and any branch with zero envelope width
+#    is skipped, so every recorded branch has positive radius and length
+# ---------------------------------------------------------------------------
+
+def check_w34_crown(keep: bool = False):
+    print("== I. crown-base clamp + degenerate-branch skip (W34) ==")
+    import treesim
+
+    def params(min_can, max_can_w_ht):
+        return {
+            "height_range": [16.0, 18.0], "diam_range": [0.3, 0.4],
+            "split_height_range": [0.2, 0.55], "split_prob": 0.08,
+            "num_branches": [70, 110], "min_can_height": min_can,
+            "max_can_width": 6.0, "max_can_width_height": max_can_w_ht,
+            "tree_top_dist": 2.0, "tree_mid_dist": 0.4,
+            "foliage_noise": 0.5, "num_splits": [1, 1],
+        }
+
+    # the plot_demo_004 failure mode: ranges overlap so h2 can draw below h1
+    np.random.seed(42)
+    _pts, sk = treesim.gen_simtree(Np=4000, model_params=params([0.30, 0.55],
+                                                                [0.35, 0.65]),
+                                   return_skeleton=True)
+    h1, h2 = sk["min_canopy_height_m"], sk["max_canopy_width_height_m"]
+    check("widest-crown height clamped up to crown base (h2 >= h1)",
+          h2 >= h1 - 1e-12, f"h1={h1:.3f} h2={h2:.3f}")
+    br = sk["branches"]
+    check("every recorded branch has positive radius and length",
+          len(br) > 0 and all(b["radius_m"] > 0 and b["length_m"] > 0
+                              for b in br),
+          f"n={len(br)} min_r={min((b['radius_m'] for b in br), default=0):.5f}")
+    check("no branch rooted below the crown base",
+          all(b["height_m"] >= h1 - 1e-9 for b in br))
+
+    # forced worst case: h1 fixed at 0.5H, h2 fixed at 0.3H (pre-clamp h2<h1)
+    for seed in range(5):
+        np.random.seed(seed)
+        _pts, sk = treesim.gen_simtree(Np=4000, model_params=params([0.5, 0.5],
+                                                                    [0.3, 0.3]),
+                                       return_skeleton=True)
+        h1, h2 = sk["min_canopy_height_m"], sk["max_canopy_width_height_m"]
+        ok = h2 >= h1 - 1e-12 and all(b["radius_m"] > 0 and b["length_m"] > 0
+                                      for b in sk["branches"])
+        check(f"forced h2<h1 ranges (seed {seed}): h2==h1, no degenerate "
+              f"branches", ok,
+              f"h1={h1:.3f} h2={h2:.3f} n={len(sk['branches'])}")
+
+    # committed demo: no zero-radius branches in any tree skeleton
+    for p in sorted(glob.glob(os.path.join(
+            DEMO_PLOT, "individual_trees", "*", "textual",
+            "*_trimmed_skeleton.json"))):
+        sk = json.load(open(p))
+        r0 = [b for b in sk["branches"] if b["radius_m"] <= 0]
+        check(f"demo {os.path.basename(p)}: no zero-radius branches",
+              not r0, f"{len(r0)} degenerate")
+
+
 def main(keep: bool = False) -> int:
     print("review-round regression suite (W22-W31 probes)")
     check_shrub_placement(keep)
@@ -1050,6 +1109,7 @@ def main(keep: bool = False) -> int:
     check_vary_env(keep)
     check_w31_schema(keep)
     check_skeleton_viewer(keep)
+    check_w34_crown(keep)
     print()
     if fails:
         print(f"REVIEW-ROUND SUITE FAILED ({len(fails)}): {fails}")

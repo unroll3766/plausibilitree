@@ -2,21 +2,21 @@
   "NUM_TREES": 4,
   "BASAL_AREA": 0.4710298815868449,
   "NUM_SHRUBS": 2,
-  "VOL_TREES": 35.389757030701716,
+  "VOL_TREES": 36.818887859784724,
   "VOL_TRUNK": 5.13460241749332,
-  "VOL_BRANCH": 22.7881546132084,
-  "VOL_FOLIAGE": 7.467000000000001,
+  "VOL_BRANCH": 23.9192854422914,
+  "VOL_FOLIAGE": 7.7650000000000015,
   "VOL_SHRUB": 0.45709017138335595,
-  "VOL_GRASS": 10.529000000000002,
+  "VOL_GRASS": 10.543000000000003,
   "PLOT_SHAPE": "circle",
   "PLOT_AREA": 706.8583470577034,
   "BOUNDING_BOX": [
     -9.715417303826458,
-    -8.208735707982479,
-    0.05878223078419699,
+    -8.234475151063426,
+    0.09999467173329696,
     7.767582696173543,
-    6.926264292017521,
-    32.5267822307842
+    6.926524848936573,
+    32.5269946717333
   ],
   "CHM_PATH": "plot_placement/deep_learning/canopy_map/features/plot_demo_canopy_map_raw.tif",
   "STEM_PATH": "plot_placement/deep_learning/stem_map/features/plot_demo_stem_map_raw.tif",
@@ -30,7 +30,7 @@
     "primitive_reference_m3": 0.4868792280518668
   },
   "grass": {
-    "percent_cover": 95.95687331536388
+    "percent_cover": 95.87073608617594
   },
   "DTM_PATH": "plot_placement/textual/plot_demo_dtm.asc"
 }

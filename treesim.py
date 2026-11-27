@@ -273,6 +273,9 @@ def gen_single_simtree(Nstem=300, Nfol=1000, model_params=None, tx=None, ty=None
     h2r = [model_params['max_can_width_height'][0], model_params['max_can_width_height'][1]]
     h1 = h*(h1r[0]+(h1r[1]-h1r[0])*np.random.random())
     h2 = h*(h2r[0]+(h2r[1]-h2r[0])*np.random.random())
+    # the crown cannot be widest below its base: the MIN_CAN_HT and
+    # MAX_CAN_W_HT ranges may overlap, so clamp h2 up to h1 (item W34)
+    h2 = max(h2, h1)
     
     branchz1 = h1+(h2-h1)*np.random.random(np.random.randint(0.166*model_params['num_branches'][0],0.3*model_params['num_branches'][1]))
     branchz2 = h2+(h-h2)*np.random.random(np.random.randint(fork_mult*0.833*model_params['num_branches'][0],fork_mult*0.7*model_params['num_branches'][1]))
@@ -324,7 +327,12 @@ def gen_single_simtree(Nstem=300, Nfol=1000, model_params=None, tx=None, ty=None
             rout = 0
         elif branchz[i] < rolloffh:
             rout = rout-(rolloff*rout*((rolloffh-branchz[i])/rolloffh))
-        
+        if rout <= 0:
+            # zero envelope width (below the crown base): skip the branch
+            # entirely instead of recording a degenerate zero-radius
+            # ribbon on the stem (item W34)
+            continue
+
         rout2 = rout+0.4*rout*np.random.random()-0.2*rout
         thick = 0.2*rout2
         verts.append([rn*sin(theta)+xc[i],rn*cos(theta)+yc[i],branchz[i]])
