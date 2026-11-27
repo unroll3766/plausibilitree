@@ -66,9 +66,10 @@ shrub and grass points appended, in the canonical schema (README_schema):
 The ID rules hold exactly; classification matches the HAG bands (a shrub spans
 classes 3–5 by height); every terrain point carries through unchanged.
 
-Per-tree `_understory.laz` crops contain all points inside that tree's canopy
-x-y bbox — so a crop includes nearby shrubs/grass and the ground patch, not just
-the tree.
+Per-tree `_understory.laz` crops (written by the opt-in extraction stage
+`extract_trees.py`, not by understory itself) contain all points inside that
+tree's canopy x-y bbox — so a crop includes nearby shrubs/grass and the
+ground patch, not just the tree.
 
 ## In the pipeline
 

@@ -59,7 +59,8 @@ terrain/understory/build_info, which the stages depend on).
 It errors out with a reminder to run `fia_helper.py` first if no `plot_*.csv`
 is found there.
 
-Extraction (`--extract-trees`) also runs per plot, after build_info; its two
+Extraction (`--extract-trees`) also runs per plot, before build_info (so it
+sees every plot cloud; the retention stage then keeps only the last one); its two
 knobs are `--extract-source` (plot cloud the extraction slices; 'understory'
 resolves to the furthest-processed present, default) and
 `--extract-surroundings` (metres of context added around each object's own
@@ -88,9 +89,10 @@ grass is a continuous point field thinned by `--grass-cover`,
 tree/shrub canopy suppresses beneath it).
 
 `--foliage-voxel`/`--grass-voxel`/`--voxel-threshold` are used by `build_info.py`
-(FOLIAGE_VOXEL and GRASS_VOXEL volume accounting), which always runs last
-(after every cloud/skeleton/map, including terrain/understory when present)
-to emit the plot- and tree-level `*_info.json` files — see
+(FOLIAGE_VOXEL and GRASS_VOXEL volume accounting), which runs after every
+cloud/skeleton/map (including terrain/understory when present) to emit the
+plot- and tree-level `*_info.json` files; the retention stage `retain_cloud.py`
+then runs last and keeps only the last processed plot cloud (item W33) — see
 README_build_info.md.
 
 `--radius` (and `--plot-shape`/`--length`/`--width`) should match whatever was

@@ -319,3 +319,15 @@ Re-entries only when behavior changes. Long-form narrative lives in
   Poly3DCollection vs Line3DCollection modes, legend, png/jpg signatures,
   render-path default, .bmp refused, non-skeleton refused); run_all.py
   exit 0, 437 PASS 0 FAIL; CLI --render produced a 154 KB png on the demo.
+- 2026-11-27 — doc-vs-code audit (post W26/W31/W32/W33): machine-checked spec
+  8.2 layout vs layout.py keys, 8.3 dim table vs schema.PLOT_DIMS, 8.4 info
+  attrs vs build_info.py — all consistent. Fixed stale docs: schema.py
+  docstring (PLOT==TREE dims now, branch_id on both), stem_map.py docstring
+  (per-tree crop/mask), README_restructure/canopy_map/stem_map per-tree
+  sections, CHECKLIST shrub-output + map items + "build_info last", README
+  build_info/run_pipeline "last stage" and extraction order, README
+  scene_editor cloud selector/readiness, README_understory per-tree crops,
+  spec Section 5 extraction bullet (normalize retired), README_skeleton_
+  viewer headless flags. CLI-flag sweep vs argparse found no real stale
+  flags (remaining --radius/--source/etc. hits are cross-references to other
+  tools' flags). check.py clean; run_all.py exit 0, 437 PASS 0 FAIL.

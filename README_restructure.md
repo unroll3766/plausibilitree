@@ -85,11 +85,9 @@ so they align pixel-for-pixel. `(mask > 0)` gives a binary semantic mask.
   the CHM feature, which stores that same point's height: labelled cells are
   exactly the feature's occupied cells.
 
-Note the plot-level canopy label differs from the **per-tree** canopy masks: the
-per-tree masks mark *all* of a tree's branch cells (including understory ones
-hidden under a taller crown, as specified earlier), whereas the plot-level label
-can only name one owner per cell and names the visible top. Both are intentional
-for their respective purposes.
+The plot-level canopy label names one owner per cell (the visible top); per-tree
+canopy masks are not written anymore (item W32 — individual trees carry no
+deep_learning/ folder), so there is no per-tree counterpart to contrast.
 
 A subtlety worth recording: the CHM feature is built with a zero-initialised
 max, so a cell whose only points sit at z ≤ 0 (possible from the near-ground

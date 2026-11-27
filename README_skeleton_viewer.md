@@ -38,5 +38,8 @@ The geometry/rendering core is display-free and covered by the test suite:
 python skeleton_viewer.py <skeleton.json> --render out.png   # no GUI
 ```
 
+Headless flags mirror the GUI toggles: `--no-radius` (polylines),
+`--ids`, `--angles`, `--no-order-colors`.
+
 Core functions: `load_skeleton`, `skeleton_segments`, `draw_skeleton`,
 `build_figure`, `render_view`, `default_render_path`, `find_skeletons`.

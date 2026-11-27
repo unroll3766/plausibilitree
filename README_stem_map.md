@@ -86,19 +86,15 @@ matters — this is a `PixelIsArea` grid, so a point exactly on the top or right
 edge (which can be the point that *defined* the extent) lands one index past the
 grid before clipping.
 
-## Per-tree crops and masks
+## Per-tree bounding boxes (no per-tree rasters)
 
-For each non-excluded tree with an order-0 stem in the band:
-
-- `_stem_map_bounding_box.tif` — the stem map cropped to that tree's **padded**
-  pixel bbox.
-- `_stem_map_semantic_mask.tif` — a binary (0/1) raster the **same size** as the
-  crop: the filled order-0 stem cross-section (skeleton discs), 1 inside the
-  stem disc. With padding, the stem cells sit inside an empty border the width
-  of the padding.
-
-The two align pixel-for-pixel, so they're a ready image/label pair: every mask
-cell has a positive count in the matching crop.
+Per-tree crops and masks are not written (item W32 — individual trees carry
+no deep_learning/ folder). Each non-excluded tree with an order-0 stem in
+the band gets an entry in the plot-level
+`_raw_placement_stem_map_bounding_boxes.json` (inlined into the scene block
+as `bounding_boxes_inline`): the **padded** pixel bbox (`bbox_pixel`, plus
+the tight `bbox_pixel_tight`) and the world bbox, with the stem disc count
+(`n_discs`, order-0 only).
 
 ## Scene link
 

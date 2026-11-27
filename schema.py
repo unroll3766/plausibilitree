@@ -7,9 +7,10 @@ that hasn't computed a given dim yet writes its zero/default fill (e.g. a raw
 cloud has shrub_id = 0 everywhere); the column still exists so the schema never
 changes shape across the chain.
 
-Point rows are always x, y, z, plus these extra dims. Two schemas:
-  PLOT  : tree_id, shrub_id, semantic_code, classification, branch_code, hag
-  TREE  : the above + branch_id
+Point rows are always x, y, z, plus these extra dims. Plot-level and
+tree-level clouds share one schema (PLOT_DIMS == TREE_DIMS):
+  tree_id, shrub_id, semantic_code, classification, branch_code, branch_id,
+  height_above_ground
 
 Semantic code (int8):
   0 ground (also "no class needed" — ground/noise are the traditional LAS

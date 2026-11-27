@@ -12,10 +12,11 @@ python scene_editor.py plots/plot_11574.csv   # a single plot table
 
 ## What it needs
 
-Plots must be **generated and restructured** (the canonical layout with
-`plot_placement/las/*_trimmed.laz`). `terrain.py` reads from the canonical
-layout, so unrestructured plots are listed but cannot be edited; the status
-bar says so.
+Plots must be **generated and restructured** (the canonical layout with a
+plot cloud in `plot_placement/las/` — after retention, item W33, that is the
+last processed variant, typically `*_understory.laz`). `terrain.py` reads
+from the canonical layout, so unrestructured plots are listed but cannot be
+edited; the status bar says so.
 
 ## Workflow
 
@@ -25,8 +26,9 @@ bar says so.
    plot as subprocesses — the same commands `run_pipeline.py` issues — and
    shows the resulting cloud. Stage output and errors land in the log pane at
    the bottom.
-4. The **cloud** selector switches the view between `understory`, `terrain`
-   and the trees-only `trimmed` cloud for comparison.
+4. The **cloud** selector switches the view between `understory`, `terrain`,
+   the trees-only `trimmed` and `raw` clouds; on a retained plot (item W33)
+   only the surviving variant exists and the others fall back to it.
 5. **Export settings** writes a `plot_<UID>.env.json` sidecar next to the plot
    table, in the same schema as `replicate.py`'s sidecars, so the environment
    can be re-applied by future pipeline runs of that directory.

@@ -100,20 +100,24 @@ rebuild or port. Read [README.md](README.md) first for the overall workflow.
       regenerate the environment via the stage CLIs, view the resulting cloud
       colored by semantic code, and export the settings as an env sidecar in
       the replicate schema.
-- [ ] **Per-shrub outputs** (`shrub_outputs.py`): volume JSONs (primitive /
-      mesh, the sampled-shape volumes), per-shrub canopy and stem maps.
-      (Per-shrub sub-clouds retire under W6: the plot understory cloud +
-      shrub_id are the record.)
+- [x] **Per-shrub outputs** (`shrub_outputs.py`): the plot-level shrub index
+      only (geometry + primitive/mesh volumes, copied into per-shrub info
+      JSONs by build_info). Per-shrub volume JSONs retired under W24; per-shrub
+      canopy/stem maps and deep_learning/ folders under W32; per-shrub
+      sub-clouds under W6 (the plot understory cloud + shrub_id are the
+      record; the extraction stage crops on demand).
 
 ## 3. Labels and outputs for ML/DL
 
-- [ ] **Stem map** (opt-in, `stem_map.py`): 2-band breast-height (1.37 m +/-
-      threshold) raster (GeoTIFF: counts; binary tree-point mask), per-tree
-      stem bounding boxes (pixel + world) JSON, per-tree crops and semantic
-      masks.
-- [ ] **Canopy map** (opt-in, `canopy_map.py`): 2-band CHM raster (max
-      vegetation height per cell; foliage-presence mask), per-tree 3D canopy
-      bounding boxes, convex hulls with volumes, per-tree crops and masks.
+- [x] **Stem map** (opt-in, `stem_map.py`): plot-level 2-band breast-height
+      (1.37 m +/- threshold) raster (GeoTIFF: counts; binary order-0 tree-point
+      mask, W28) plus the per-tree stem bounding boxes (pixel + world) in the
+      combined JSON / scene inline record. Per-tree crops/masks retired under
+      W32.
+- [x] **Canopy map** (opt-in, `canopy_map.py`): plot-level 2-band CHM raster
+      (max vegetation height per cell; filled canopy-footprint mask, W29),
+      per-tree 3D canopy bounding boxes and convex hulls in the combined JSON /
+      scene inline record. Per-tree crops/masks retired under W32.
 - [ ] **Restructure** (`restructure.py`): move flat stage outputs into the
       canonical layout; derive plot-level instance masks (stem: ground-truth
       skeleton discs with nearest-center arbitration; canopy: highest point's
@@ -144,10 +148,11 @@ rebuild or port. Read [README.md](README.md) first for the overall workflow.
 
 ## 5. Orchestration
 
-- [ ] **Pipeline runner** (`run_pipeline.py`): discovers `plot_*.csv` tables,
+- [x] **Pipeline runner** (`run_pipeline.py`): discovers `plot_*.csv` tables,
       runs all stages per plot as isolated subprocesses with shared
-      parameters, gates terrain/understory on flags, runs build_info last,
-      cleans stale
+      parameters, gates terrain/understory on flags, runs build_info then the
+      cloud-retention stage retain_cloud.py last (item W33: only the last
+      processed plot cloud is kept), cleans stale
       output dirs, supports `--limit`, `--stop-on-error`, `--dry-run`, failure
       logging with meaningful exit codes.
 

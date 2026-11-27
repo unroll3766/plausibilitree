@@ -54,19 +54,17 @@ reproduces the reported volume. A tree with fewer than 4 branch points,
 or a coplanar set, is marked `degenerate: true` with volume 0 and empty
 vertices/faces; none occur in the example.
 
-## Per-tree crops and masks
+## Per-tree geometry (no per-tree rasters)
 
-For each tree with a canopy:
-
-- `_canopy_bounding_box.tif` — the CHM cropped to that tree's canopy **x-y bbox
-  plus `--buffer` pixels** (default 2), clipped to the raster.
-- `_canopy_semantic_mask.tif` — a binary (0/1) raster the **same size** as the
-  crop: the tree's **filled canopy footprint** — the 2D convex hull of its
-  foliage points with the interior filled (item W29), unioned with the point
-  cells so a hull-boundary point is never lost — so cells inside the crown
-  are 1 even where no foliage point falls. A foliage set too small or
-  collinear to hull contributes its point cells only, so a thin canopy never
-  vanishes.
+Per-tree crops and masks are not written (item W32 — individual trees carry
+no deep_learning/ folder). Each tree's canopy geometry lives in the
+plot-level combined `_canopy_bounding_box.json` / `_canopy_convex_hull.json`
+(which restructure inlines into the scene block as `bounding_boxes_inline` /
+`hulls_inline`): the buffered x-y pixel bbox (`bbox_pixel_buffered`), the
+world bbox, and the filled 2D footprint used for the plot mask — the 2D
+convex hull of its foliage points with the interior filled (item W29),
+unioned with the point cells so a hull-boundary point is never lost; a
+foliage set too small or collinear to hull contributes its point cells only.
 
 The plot-level CHM band 2 is the same filled footprint unioned over all trees,
 and the plot-level instance label (`canopy_mask_raw.tif`) fills each tree's

@@ -244,7 +244,7 @@ Each is a separate stage over the core outputs, never part of the core run.
   `individual_trees/<TREE_UID>/las/` / `individual_shrubs/<SHRUB_UID>/las/`
   positions under the source name (`--source` resolves understory ->
   terrain -> trimmed -> raw; the extracted file is named for that source
-  so the scene links, normalize and the editor read it unchanged).
+  so the scene links and the editors read it unchanged).
   `--surroundings N` widens each crop to an N-metre window of the plot so
   the extracted cloud carries background points; without it a crop is the
   object's own points only. The core outputs alone are sufficient for

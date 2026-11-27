@@ -1,8 +1,10 @@
 """
 build_info.py: emit the plot- and tree-level *_info.json files.
 
-Runs after understory (reads clouds, skeletons, and canopy maps; order-free as
-long as those exist). Replaces the old *_volume.json files. Produces:
+Runs after understory, before the cloud-retention stage (reads clouds,
+skeletons, and canopy maps; order-free as long as those exist; retain_cloud.py
+runs after it and deletes the superseded plot clouds). Replaces the old
+*_volume.json files. Produces:
 
   plot_placement/textual/<plot>_info.json
   individual_trees/<plot>_<uid>/textual/<plot>_<uid>_info.json   (one per tree)

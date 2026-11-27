@@ -1,9 +1,10 @@
 # Info JSONs (`build_info.py`)
 
 `build_info.py` emits the plot- and tree-level `*_info.json` files, replacing the
-old tree `*_volume.json` files. It runs last in the pipeline (after every
-cloud, skeleton, and canopy map exists) and only reads, so its order is
-flexible as long as those inputs are present. Per-shrub values come from the
+old tree `*_volume.json` files. It runs near the end of the pipeline (after
+every cloud, skeleton, and canopy map exists; the cloud-retention stage
+`retain_cloud.py` runs after it) and only reads, so its order is flexible as
+long as those inputs are present. Per-shrub values come from the
 plot shrub index (`understory.py` writes it); there are no per-shrub
 `*_volume.json` files anymore (removed in the 2026-11 review).
 

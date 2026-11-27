@@ -321,13 +321,12 @@ def build_stem_map(csv_path, plot_dir=None,
     deep_learning/ folder).
 
     bbox_padding grows each tree's stem bounding box by that many pixels on
-    every side (default 1), clipped to the raster. The padded box is the one
-    used for the crop and mask and stored as bbox_pixel; the tight box is kept
-    as bbox_pixel_tight.
+    every side (default 1), clipped to the raster; the padded box is stored
+    as bbox_pixel and the tight box as bbox_pixel_tight. Per-tree crops/masks
+    are not written (item W32).
 
-    Mask rules (spec Section 5, item W28): band 2 and every per-tree mask
-    cover branch-order-0 geometry only (band 2: band points with
-    branch_code == 1; masks: order-0 trunk polylines), and a tree with any
+    Mask rules (spec Section 5, item W28): band 2 covers branch-order-0
+    geometry only (band points with branch_code == 1), and a tree with any
     fork below the DBH band (height < dbh_height - threshold) is excluded
     from the mask entirely and listed under "excluded_trees" in the
     bounding-box JSON.
