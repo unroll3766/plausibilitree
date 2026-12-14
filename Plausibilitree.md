@@ -373,19 +373,31 @@ Per-tree geo derivation from plot center plus local placement is not yet
 computed (item W5). A hand-authored tree list with positions replaces this
 helper entirely.
 
-### 6.2 Tree parameter editor — **[partial]** (item W20)
+### 6.2 Tree parameter editor — **[implemented]**
 
 A tool for establishing generator parameters that produce realistic trees for
-a given tree code: load a tree-code parameter dictionary (or a tree list to
-derive one), edit per code, sample trees from a row at chosen HT/DBH, inspect
-in a 3D viewer, save and export the dictionary as JSON. **[partial]**: JSON
-import/export is implemented (`param_editor.py`, default
-`data/functional_groups.json`; legacy CSVs open/save too); deriving a
-dictionary from a tree list is not (item W20). Load and save both run the
-Section 8.6 schema validation (item W31): missing keys with a documented
-default are filled and warned about on stderr, missing any other schema key
-is refused, and every save writes the full key set, so an editor save can
-never silently drop schema keys.
+a given tree code: load a tree-code parameter dictionary or a tree list (from
+which one is derived), edit per code, sample trees from a row at chosen
+HT/DBH, inspect in a 3D viewer, save and export the dictionary as JSON
+(`param_editor.py`, default `data/functional_groups.json`; legacy CSVs
+open/save too).
+
+The open path accepts either source, detected by content (item W20): a
+parameter dictionary (JSON keyed by FUNC_GROUP, or a legacy CSV with a
+FUNC_GROUP column) loads as today; a canonical tree list (Section 8.1 — CSV
+with the required tree-attribute columns, or JSON with a `trees` array)
+derives a starting dictionary instead. Derivation (item W20, closed
+2026-11-27): the base is the shipped `data/functional_groups.json`; the
+derived table is that base plus one entry per distinct `TREE_CODE` in the
+list (overriding a same-named base entry), where the entry's `DBH_MIN` /
+`DBH_MAX` / `HT_MIN` / `HT_MAX` are the observed min/max DBH/HT of that code's
+trees, its `DESCRIPTION` records the provenance (source file, tree count,
+observed ranges), and every other key is inherited from the code's resolved
+entry in the base (Section 8.1 resolution order: code -> SPCD-mapped group ->
+DEFAULT). The derived table then runs the Section 8.6 schema validation (item
+W31): missing keys with a documented default are filled and warned about on
+stderr, missing any other schema key is refused, and every save writes the
+full key set, so an editor save can never silently drop schema keys.
 
 ### 6.3 Environment / vegetation parameter editor — **[implemented]**
 
@@ -1069,7 +1081,7 @@ matches the design).
 | W16 | Info JSON schema per notes.md | plot info: NUM_TREES, BASAL_AREA, NUM_SHRUBS, VOL_TREES/TRUNK/BRANCH/FOLIAGE/SHRUB/GRASS, CHM_PATH/STEM_PATH, config-record path, optional PLOT_CENTER; tree info: TREE_UID/DBH/HT/X/Y/Z/VOL_* — adopt the notes.md field names over the current tree_characteristics/vegetation_characteristics nesting; split build_info's shared occupied-voxel accounting into FOLIAGE_VOXEL / GRASS_VOXEL (Section 8.4) | closed |
 | W17 | CSV tree lists | tree lists are CSV-canonical per notes.md (FIA helper emits the placed tree list as .csv by default; JSON is the alternate); reverses W13's JSON-canonical tree lists (Sections 6.1, 8.1). The parameter dictionary stays JSON | closed |
 | W18 | Parameter dictionary per notes.md | a0/a1 + taper naming; per-code DBH/HT applicability bounds (DBH_MIN/MAX, HT_MIN/MAX) replacing the proportional DBH_TOL/HT_TOL; confirm the SPLIT_NUM_LO/HI extension (Sections 7.3, 8.6) | closed |
-| W20 | Parameter editor: dictionary from a tree list | derive a parameter dictionary from a tree list (propose per-code parameters from the list's species/DBH/HT) so the editor's load path covers tree lists as well (Section 6.2) | open |
+| W20 | Parameter editor: dictionary from a tree list | derive a parameter dictionary from a tree list (propose per-code parameters from the list's species/DBH/HT) so the editor's load path covers tree lists as well (Section 6.2) | closed (2026-11-27): the editor's open path sniffs content — a canonical tree list (Section 8.1 CSV/JSON) derives a dictionary (base = shipped data/functional_groups.json plus one entry per distinct TREE_CODE: DBH/HT bounds from the observed min/max, DESCRIPTION with provenance, all other keys inherited from the code's resolved entry per the Section 8.1 resolution order), while dictionary JSON/legacy CSVs load unchanged; the derived table runs the W31 schema validation and saves the full key set (Section 6.2) |
 | W19 | Rotation stepping + variable names | quantize placement rotation to steps of N (ROTATION_STEP, seeded); rename code variables to notes.md names: FOLIAGE_VOXEL, GRASS_VOXEL, DTM_RESOLUTION, CHM_RESOLUTION, STEM_RESOLUTION, STEM_SECTION (Sections 3.1, 9) | closed (FOLIAGE_VOXEL/GRASS_VOXEL split deferred to W16) |
 | W21 | Normalization retired (2026-11 review item 2) | deep learning is out of scope: the normalization step happens on the DL side. Remove normalize.py, the --normalize pipeline stage and every normalized path key (Sections 5, 8.2) | closed |
 | W22 | Branch-order split rule (2026-11 review items 4, 5) | -1 = a point on no branch (branch_code 0); at a split the daughter with the larger base radius keeps the parent order (ties: longer, then first-listed), the other is parent + 1; branches are parent + 1 — applied to both the element graph and the per-point codes (Section 7.4) | closed |

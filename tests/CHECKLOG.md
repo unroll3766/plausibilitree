@@ -346,3 +346,10 @@ Re-entries only when behavior changes. Long-form narrative lives in
   h2 = h1 = 7.42, 92 branches, min radius 0.083 m, min length 0.414 m, no
   zero-radius branches in any demo tree. run_all.py exit 0, 450 PASS 0 FAIL;
   check.py clean.
+- 2026-11-27 — W20 param-editor tree-list derivation verified: content sniff
+  (tree-list CSV/JSON vs dictionary JSON/legacy CSV), derive_dictionary
+  (per-code entries, observed DBH/HT min/max bounds, shape keys inherited
+  from the resolved group per Section 8.1 order, provenance DESCRIPTION,
+  full 8.6 key set via W31 fill), JSON list form, load_source routing.
+  14 new probes in review-suite section J; run_all.py exit 0, 464 PASS
+  0 FAIL; check.py clean.

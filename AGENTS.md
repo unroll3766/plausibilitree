@@ -145,15 +145,18 @@ adds facts specific to this repository.
   always writes the full key set on save), W26 (2026-11-27:
   skeleton_viewer.py — standalone Tkinter + matplotlib 3D skeleton viewer
   with radius/ID/angle/order toggles, zoom/rotate, render-to-png/jpeg, and a
-  headless test-covered core), W34 (2026-11-27: no degenerate sub-crown
+  headless test-covered core), W20 (2026-11-27: param editor derives a
+  dictionary from a canonical tree list — open path sniffs content; one entry
+  per distinct TREE_CODE with DBH/HT bounds from the observed sizes and shape
+  keys inherited from the resolved group on top of the shipped dictionary),
+  W34 (2026-11-27: no degenerate sub-crown
   branches — treesim.py clamps the widest-crown height up to the crown base
   (h2 = max(h2, h1)) and skips any branch with zero envelope width, so every
   recorded branch has positive radius and length; found via the skeleton
   viewer + CC on plot_demo_004, where overlapping MIN_CAN_HT/MAX_CAN_W_HT
   ranges drew h2 < h1 and produced zero-radius branches along the bare
   trunk).
-- Open: W8 (HELIOS++), W9 (polygon mesh), W10 (downed woody debris), W20
-  (param editor: derive a dictionary from a tree list), W35 (2026-11-27
+- Open: W8 (HELIOS++), W9 (polygon mesh), W10 (downed woody debris), W35 (2026-11-27
   owner decisions: run_pipeline gets `--store json|parquet` with parquet the
   default and `--workers N` plot-level multiprocessing; in parquet mode only
   the per-tree/per-shrub JSON sidecars move to per-plot Parquet partitions

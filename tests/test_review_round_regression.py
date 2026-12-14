@@ -1099,6 +1099,90 @@ def check_w34_crown(keep: bool = False):
               not r0, f"{len(r0)} degenerate")
 
 
+# ---------------------------------------------------------------------------
+# J. PARAM EDITOR DERIVES A DICTIONARY FROM A TREE LIST (W20): the open path
+#    sniffs content; a tree list derives per-code entries (bounds from
+#    observed DBH/HT, shape keys inherited from the resolved group)
+# ---------------------------------------------------------------------------
+
+def check_w20_derive(keep: bool = False):
+    print("== J. param editor derives a dictionary from a tree list (W20) ==")
+    import shutil
+    import tempfile
+
+    import fia_helper
+    import param_editor
+
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    tmp = tempfile.mkdtemp(prefix="w20_")
+    try:
+        csv = os.path.join(tmp, "plot_tl.csv")
+        with open(csv, "w") as fh:
+            fh.write("TREE_UID,X,Y,DBH,HT,TREE_CODE\n"
+                     "t1,0,0,0.30,20,HW\n"
+                     "t2,1,1,0.50,28,HW\n"
+                     "t3,2,2,0.20,15,108\n"      # SPCD 108 -> PP -> not in base -> DEFAULT
+                     "t4,3,3,0.40,30,ZZ\n")      # unknown -> DEFAULT
+        jsn = os.path.join(tmp, "plot_tl.json")
+        json.dump({"plot_uid": "tl",
+                   "trees": [{"TREE_UID": "a", "X": 0, "Y": 0, "DBH": 0.25,
+                              "HT": 18, "TREE_CODE": "SW"}]},
+                  open(jsn, "w"))
+
+        fg = os.path.join(repo, "data", "functional_groups.json")
+        legacy = os.path.join(repo, "examples", "plot_demo.csv")
+
+        check("sniff: tree-list CSV detected", param_editor.is_tree_list_source(csv))
+        check("sniff: tree-list JSON detected", param_editor.is_tree_list_source(jsn))
+        check("sniff: dictionary JSON not a tree list",
+              not param_editor.is_tree_list_source(fg))
+        check("sniff: legacy SST param CSV not a tree list",
+              not param_editor.is_tree_list_source(legacy))
+
+        base = fia_helper.load_func_group_db(fg)
+        df = param_editor.derive_dictionary(csv)
+        codes = set(df["FUNC_GROUP"])
+        check("derived table keeps the base entries (DEFAULT present)",
+              {"DEFAULT", "SW", "HW"} <= codes)
+        check("derived table adds one entry per distinct TREE_CODE",
+              {"HW", "108", "ZZ"} <= codes)
+        check("derived table carries the full Section 8.6 key set",
+              set(fia_helper.PARAM_SCHEMA_KEYS) <= set(df.columns))
+        hw = df.set_index("FUNC_GROUP").loc["HW"]
+        check("HW bounds = observed min/max DBH/HT of its trees",
+              hw["DBH_MIN"] == 0.30 and hw["DBH_MAX"] == 0.50
+              and hw["HT_MIN"] == 20.0 and hw["HT_MAX"] == 28.0,
+              str([hw["DBH_MIN"], hw["DBH_MAX"], hw["HT_MIN"], hw["HT_MAX"]]))
+        check("HW shape keys inherited from base HW entry",
+              hw["A0"] == base.loc["HW", "A0"]
+              and hw["SPLIT_PROB"] == base.loc["HW", "SPLIT_PROB"])
+        d108 = df.set_index("FUNC_GROUP").loc["108"]
+        check("SPCD 108 resolves through the map to DEFAULT's shape keys",
+              d108["A0"] == base.loc["DEFAULT", "A0"]
+              and d108["DBH_MIN"] == 0.20 and d108["HT_MAX"] == 15.0)
+        check("derived DESCRIPTION records provenance",
+              "plot_tl.csv" in str(hw["DESCRIPTION"])
+              and "2 tree(s)" in str(hw["DESCRIPTION"]))
+
+        dfj = param_editor.derive_dictionary(jsn)
+        sw = dfj.set_index("FUNC_GROUP").loc["SW"]
+        check("JSON tree list derives too (bounds + inheritance)",
+              sw["DBH_MIN"] == 0.25 and sw["HT_MAX"] == 18.0
+              and sw["A0"] == base.loc["SW", "A0"])
+
+        via_load = param_editor.load_source(csv)
+        check("load_source derives from a tree list",
+              set(via_load["FUNC_GROUP"]) >= {"HW", "108", "ZZ"})
+        dic = param_editor.load_source(fg)
+        ref = param_editor.load_table(fg)
+        check("load_source leaves dictionary files on the old path",
+              list(dic.columns) == list(ref.columns)
+              and set(dic["FUNC_GROUP"]) == set(ref["FUNC_GROUP"]))
+    finally:
+        if not keep:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main(keep: bool = False) -> int:
     print("review-round regression suite (W22-W31 probes)")
     check_shrub_placement(keep)
@@ -1110,6 +1194,7 @@ def main(keep: bool = False) -> int:
     check_w31_schema(keep)
     check_skeleton_viewer(keep)
     check_w34_crown(keep)
+    check_w20_derive(keep)
     print()
     if fails:
         print(f"REVIEW-ROUND SUITE FAILED ({len(fails)}): {fails}")

@@ -8,8 +8,16 @@ a 3D view, and save the edited table as a new CSV when you like the results.
 
 ```
 python param_editor.py data/functional_groups.json
+python param_editor.py plots/plot_11519.csv   # tree list: derive a starting dictionary (W20)
 python param_editor.py            # no argument: opens a file picker
 ```
+
+The open path sniffs content (item W20, spec Section 6.2): a canonical tree
+list (Section 8.1 CSV or JSON) is not edited directly — a dictionary is
+*derived* from it: one entry per distinct `TREE_CODE`, with DBH/HT bounds set
+to that code's observed min/max in the list and every shape key inherited
+from the code's resolved group (code -> SPCD-mapped group -> DEFAULT), on
+top of the shipped `functional_groups.json`. You then edit and save as usual.
 
 ## The window
 

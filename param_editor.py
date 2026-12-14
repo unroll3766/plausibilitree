@@ -2,7 +2,10 @@
 param_editor.py: interactively tune tree parameters and preview sample trees.
 
 Load the parameter dictionary ``functional_groups.json`` (spec Section 8.6;
-legacy CSVs still open), edit any
+legacy CSVs still open) — or a canonical tree list (Section 8.1 CSV/JSON),
+from which a starting dictionary is derived (item W20: one entry per distinct
+TREE_CODE, DBH/HT bounds from the observed sizes, shape keys inherited from
+the resolved group) — edit any
 cell directly, generate N sample trees from the selected row with
 SimpleSynthTree, and page through them in a 3D viewer. The table is shown
 transposed: one row per parameter, one column per group, with the parameter
@@ -16,6 +19,7 @@ traceable after you move the selection elsewhere. Happy with the results? Save
 the edited dictionary as JSON (or legacy CSV).
 
     python param_editor.py data/functional_groups.json
+    python param_editor.py plots/plot_11519.csv    # derive a dictionary from a tree list
     python param_editor.py                     # opens a file picker
 
 How a sample tree is drawn from a row:
@@ -46,9 +50,11 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 import time
 
 import fia_helper
+import tree_list
 
 import numpy as np
 import pandas as pd
@@ -138,6 +144,92 @@ def load_table(path):
     if df.empty:
         raise RuntimeError(f"{path}: table has no rows")
     return fia_helper.ensure_param_schema(df, source=str(path))
+
+
+def is_tree_list_source(path) -> bool:
+    """Content sniff (item W20): True for a canonical tree list (Section
+    8.1) — CSV carrying the required tree-attribute columns, or JSON with a
+    top-level `trees` array — False for parameter dictionaries."""
+    path = str(path)
+    if path.endswith(".csv"):
+        return tree_list.is_tree_list_csv(path)
+    if not path.endswith(".json"):
+        return False
+    try:
+        with open(path) as fh:
+            obj = json.load(fh)
+    except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+        return False
+    return isinstance(obj, dict) and "trees" in obj
+
+
+def resolve_tree_code(code, known, spcd_map) -> str:
+    """Section 8.1 resolution order, mirrored from sst_generator: the code
+    itself when known, else the SPCD-mapped group when known, else DEFAULT."""
+    code = str(code)
+    if code in known:
+        return code
+    mapped = spcd_map.get(code)
+    if mapped is not None and mapped in known:
+        return mapped
+    try:
+        mapped = spcd_map.get(int(float(code)))
+    except (ValueError, TypeError):
+        mapped = None
+    if mapped is not None and mapped in known:
+        return mapped
+    return "DEFAULT"
+
+
+def derive_dictionary(tree_list_path, base_db_path=None) -> pd.DataFrame:
+    """Derive a parameter dictionary from a canonical tree list (item W20,
+    spec Section 6.2).
+
+    The base is the shipped functional-group dictionary (or `base_db_path`);
+    the result is that base plus one entry per distinct TREE_CODE in the
+    list (overriding a same-named base entry). Each derived entry takes
+    DBH_MIN/DBH_MAX/HT_MIN/HT_MAX from the observed min/max of that code's
+    trees, a provenance DESCRIPTION, and inherits every other key from the
+    code's resolved entry (Section 8.1 resolution order). The result runs
+    the W31 schema validation, so it always carries the full key set.
+    """
+    base_db_path = base_db_path or fia_helper.DEFAULT_FG_DB
+    plot = tree_list.load_plot(str(tree_list_path))
+    base = fia_helper.load_func_group_db(base_db_path)
+    base.index.name = "FUNC_GROUP"
+    spcd_map = fia_helper.load_spcd_map()
+    known = set(base.index)
+
+    trees = plot["trees"].copy()
+    trees["TREE_CODE"] = trees["TREE_CODE"].astype(str)
+    out = base.copy()
+    src_name = os.path.basename(str(tree_list_path))
+    for code, grp in trees.groupby("TREE_CODE", sort=True):
+        resolved = resolve_tree_code(code, known, spcd_map)
+        row = out.loc[resolved].copy() if resolved in out.index \
+            else out.loc["DEFAULT"].copy()
+        dbh = pd.to_numeric(grp["DBH"], errors="coerce")
+        ht = pd.to_numeric(grp["HT"], errors="coerce")
+        row["DBH_MIN"], row["DBH_MAX"] = float(dbh.min()), float(dbh.max())
+        row["HT_MIN"], row["HT_MAX"] = float(ht.min()), float(ht.max())
+        row["DESCRIPTION"] = (f"derived from {src_name}: {len(grp)} tree(s), "
+                              f"DBH [{row['DBH_MIN']:g}, {row['DBH_MAX']:g}] m, "
+                              f"HT [{row['HT_MIN']:g}, {row['HT_MAX']:g}] m")
+        out.loc[code] = row
+    return fia_helper.ensure_param_schema(out.reset_index(),
+                                           source=str(tree_list_path))
+
+
+def load_source(path):
+    """Open path for the editor (item W20): a parameter dictionary loads as
+    today; a canonical tree list (Section 8.1) derives a dictionary from it
+    instead (spec Section 6.2)."""
+    if is_tree_list_source(path):
+        df = derive_dictionary(path)
+        sys.stderr.write(f"{path}: W20 derived a parameter dictionary from "
+                         f"the tree list ({len(df)} entries)\n")
+        return df
+    return load_table(path)
 
 
 def save_table(df, path):
@@ -339,7 +431,7 @@ class ParamEditor(tk.Tk):
 
     def __init__(self, csv_path):
         super().__init__()
-        self.df = load_table(csv_path)
+        self.df = load_source(csv_path)
         self.path = csv_path
         self.samples = []           # list of (points, info, classes)
         self.samples_group = None  # label of the row the samples came from
@@ -738,13 +830,13 @@ class ParamEditor(tk.Tk):
 
     def _open(self):
         path = filedialog.askopenfilename(
-            title="Open parameter dictionary",
+            title="Open parameter dictionary or tree list",
             filetypes=[("JSON dictionary", "*.json"),
-                       ("Legacy CSV", "*.csv"), ("All files", "*.*")])
+                       ("Tree list (CSV/JSON)", "*.csv"), ("All files", "*.*")])
         if not path:
             return
         self._read_table()          # don't silently lose current edits
-        self.df = load_table(path)
+        self.df = load_source(path)
         self.path = path
         self.samples = []
         self.index = 0
@@ -785,10 +877,12 @@ class ParamEditor(tk.Tk):
 def main(argv=None):
     ap = argparse.ArgumentParser(
         description="Interactively edit the tree parameter dictionary "
-                    "(JSON, spec Section 8.6; legacy CSV) and preview "
-                    "sample trees generated with SimpleSynthTree")
+                    "(JSON, spec Section 8.6; legacy CSV) or derive one from a "
+                    "tree list (item W20), and preview sample trees generated "
+                    "with SimpleSynthTree")
     ap.add_argument("dictionary", nargs="?", default=None,
-                    help="parameter dictionary JSON (default: opens a file picker)")
+                    help="parameter dictionary JSON, or a canonical tree list "
+                         "to derive one from (default: opens a file picker)")
     args = ap.parse_args(argv)
 
     path = args.dictionary
@@ -796,9 +890,9 @@ def main(argv=None):
         root = tk.Tk()
         root.withdraw()
         path = filedialog.askopenfilename(
-            title="Open parameter dictionary",
+            title="Open parameter dictionary or tree list",
             filetypes=[("JSON dictionary", "*.json"),
-                       ("Legacy CSV", "*.csv"), ("All files", "*.*")])
+                       ("Tree list (CSV/JSON)", "*.csv"), ("All files", "*.*")])
         root.destroy()
         if not path:
             return 0
