@@ -362,3 +362,12 @@ Re-entries only when behavior changes. Long-form narrative lives in
   DBH/HT. 6 new probes in section J (20 total). run_all.py exit 0,
   470 PASS 0 FAIL; demo regen byte-identical except generated_utc/LAS
   timestamps (reverted); check.py clean.
+- 2026-11-27 — param editor Generate-button bug (reported by owner) fixed:
+  _read_table numerified the label column, so a numeric-looking FUNC_GROUP
+  ('312') became 312.0 and raised TypeError on the str-dtype column inside
+  _generate (outside its try) — button appeared dead on W20-derived
+  dictionaries. Fix: coerce_cell keeps column 0 a string; _generate reads
+  the table inside the try so readback errors show in the dialog; duplicate
+  FUNC_GROUP now raises a clear ValueError at load (was ambiguous-Series
+  crash on legacy per-tree CSVs). GUI repro: select '312' column, Generate
+  -> OK; run_all.py exit 0, 473 PASS 0 FAIL; check.py clean.

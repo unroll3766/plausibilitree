@@ -123,6 +123,10 @@ def ensure_param_schema(df: pd.DataFrame,
         df = df.set_index("FUNC_GROUP")
     out = df.copy()
     out.index.name = "FUNC_GROUP"
+    if not out.index.is_unique:
+        dupes = sorted(set(out.index[out.index.duplicated()]))
+        raise ValueError(f"{source}: duplicate FUNC_GROUP entries "
+                         f"(a dictionary has one row per group): {dupes}")
     for key in PARAM_SCHEMA_KEYS:
         if key not in out.columns:
             out[key] = np.nan

@@ -1110,6 +1110,8 @@ def check_w20_derive(keep: bool = False):
     import shutil
     import tempfile
 
+    import pandas as pd
+
     import fia_helper
     import param_editor
 
@@ -1238,6 +1240,25 @@ def check_w20_derive(keep: bool = False):
             check("non-finite DBH rejected by tree-list validation", False)
         except ValueError:
             check("non-finite DBH rejected by tree-list validation", True)
+
+        # editor readback: the label column stays a string (a numeric-looking
+        # group code must not become 312.0 and crash/rename on Generate)
+        check("coerce_cell keeps column 0 a string",
+              param_editor.coerce_cell(0, "312") == "312"
+              and isinstance(param_editor.coerce_cell(0, "312"), str))
+        check("coerce_cell numerifies other columns when parseable",
+              param_editor.coerce_cell(2, "0.5") == 0.5
+              and param_editor.coerce_cell(2, "abc") == "abc")
+
+        # duplicate group labels are a clear error, not an ambiguous-Series crash
+        dup = df.copy()
+        dup = pd.concat([dup, dup.iloc[[0]]], ignore_index=True)
+        try:
+            fia_helper.ensure_param_schema(dup, source="dup")
+            check("duplicate FUNC_GROUP rejected with a clear ValueError", False)
+        except ValueError as e:
+            check("duplicate FUNC_GROUP rejected with a clear ValueError",
+                  "duplicate FUNC_GROUP" in str(e))
     finally:
         if not keep:
             shutil.rmtree(tmp, ignore_errors=True)

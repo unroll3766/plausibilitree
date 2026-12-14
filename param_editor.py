@@ -264,6 +264,19 @@ def save_table(df, path):
     df.to_csv(path, index=False)
 
 
+def coerce_cell(col: int, txt: str):
+    """One edited cell's readback value. The first column holds the group
+    labels and is always a string — a numeric-looking code like '312' must
+    not become 312.0 (which both renames the entry and, on a string-dtype
+    column, raises TypeError); every other cell is numeric when it parses."""
+    if col == 0:
+        return txt
+    try:
+        return float(txt)
+    except ValueError:
+        return txt
+
+
 def _f(row, col, default=None):
     """Numeric cell value, or `default` when missing/unparseable."""
     if col not in row.index:
@@ -697,14 +710,9 @@ class ParamEditor(tk.Tk):
     # -- table <-> df ------------------------------------------------------
 
     def _read_table(self):
-        """Pull the edited cell values back into self.df (numeric where the
-        cell parses as a number, string otherwise)."""
+        """Pull the edited cell values back into self.df via coerce_cell."""
         for (r, c), e in self.entries.items():
-            txt = e.get()
-            try:
-                self.df.iat[r, c] = float(txt)
-            except ValueError:
-                self.df.iat[r, c] = txt
+            self.df.iat[r, c] = coerce_cell(c, e.get())
 
     def _row(self, r):
         return self.df.iloc[r]
@@ -724,18 +732,18 @@ class ParamEditor(tk.Tk):
     # -- actions -----------------------------------------------------------
 
     def _generate(self):
-        self._read_table()
-        row = self._row(self.selected)
-        n = max(1, int(self._float(self.ctl_n.get(), 8)))
-        seed = int(self._float(self.ctl_seed.get(), 0))
-        pts_n = max(64, int(self._float(self.ctl_points.get(), 8192)))
-        ht = (self._float(self.ht_lo.get(), DEFAULT_SAMPLE_HT[0]),
-              self._float(self.ht_hi.get(), DEFAULT_SAMPLE_HT[1]))
-        dbh = (self._float(self.dbh_lo.get(), DEFAULT_SAMPLE_DBH[0]),
-               self._float(self.dbh_hi.get(), DEFAULT_SAMPLE_DBH[1]))
         self.gen_btn.configure(state="disabled", text="Generating...")
         self.update_idletasks()
         try:
+            self._read_table()
+            row = self._row(self.selected)
+            n = max(1, int(self._float(self.ctl_n.get(), 8)))
+            seed = int(self._float(self.ctl_seed.get(), 0))
+            pts_n = max(64, int(self._float(self.ctl_points.get(), 8192)))
+            ht = (self._float(self.ht_lo.get(), DEFAULT_SAMPLE_HT[0]),
+                  self._float(self.ht_hi.get(), DEFAULT_SAMPLE_HT[1]))
+            dbh = (self._float(self.dbh_lo.get(), DEFAULT_SAMPLE_DBH[0]),
+                   self._float(self.dbh_hi.get(), DEFAULT_SAMPLE_DBH[1]))
             self.samples = generate_samples(row, n, seed=seed, points=pts_n,
                                             sample_ht=ht, sample_dbh=dbh)
             self.samples_group = self._row_label(self.selected)
