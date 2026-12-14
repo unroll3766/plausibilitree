@@ -115,7 +115,8 @@ def generate_tree(module, req: dict, plot_uid: str, out_dir: str,
                   points_per_metre: int = POINTS_PER_METRE,
                   row_index: int = 0,
                   max_attempts: int = 10,
-                  overwrite: bool = True) -> dict:
+                  overwrite: bool = True,
+                  store: str = "json") -> dict:
     """Build, place and write one tree. Returns a manifest record."""
     uid = str(req["TREE_UID"])
     las_path = layout.cloud_file(out_dir, f"{uid}_raw")
@@ -177,14 +178,20 @@ def generate_tree(module, req: dict, plot_uid: str, out_dir: str,
         "source_row": req.get("source_row"),
         "generated_utc": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
     }
-    with open(gen_path, "w") as f:
-        json.dump(generation, f, indent=2)
-
     skeleton_out = {"tree_uid": uid, "plot_uid": str(plot_uid), "tree_id": tid,
                     "coordinate_frame": "plot metres, z = 0 at tree base",
                     **model.skeleton}
-    with open(skel_path, "w") as f:
-        json.dump(skeleton_out, f, indent=2)
+    if store == "parquet":
+        # dataset mode (item W35): no per-tree JSON sidecars; one
+        # trees.parquet row + the raw element rows in the plot's partition
+        import dataset_store
+        dataset_store.record_tree_generation(os.path.dirname(out_dir),
+                                             generation, skeleton_out)
+    else:
+        with open(gen_path, "w") as f:
+            json.dump(generation, f, indent=2)
+        with open(skel_path, "w") as f:
+            json.dump(skeleton_out, f, indent=2)
 
     rec.update(n_points=int(model.realized.get("n_points", len(points))),
                height_m=round(float(model.realized.get("height_m", 0.0)), 3),
@@ -202,6 +209,7 @@ def generate_plot(table_path: str, out_dir: str | None = None,
                   max_attempts: int = 10,
                   generator: str = "sst",
                   overwrite: bool = True,
+                  store: str = "json",
                   verbose: bool = True) -> pd.DataFrame:
     """Generate every tree in a plot table (canonical JSON tree list or
     legacy SST parameter CSV) through the selected generator module.
@@ -224,7 +232,7 @@ def generate_plot(table_path: str, out_dir: str | None = None,
                             base_seed=seed,
                             points_per_metre=points_per_metre,
                             row_index=i, max_attempts=max_attempts,
-                            overwrite=overwrite)
+                            overwrite=overwrite, store=store)
         records.append(rec)
         if verbose:
             note = (f"{rec['n_points']:>7d} pts  h={rec.get('height_m', 0):5.1f} m"
@@ -259,6 +267,9 @@ def main():
                     help="generator module (registry in generator_module.py)")
     ap.add_argument("--max-attempts", type=int, default=10)
     ap.add_argument("--no-overwrite", action="store_true")
+    ap.add_argument("--store", choices=["json", "parquet"], default="json",
+                    help="json = per-tree JSON sidecars (debug mode); parquet = "
+                         "rows in the plot's dataset/ partition (item W35)")
     args = ap.parse_args()
 
     for path in args.table:
@@ -268,7 +279,8 @@ def main():
                       points_per_metre=args.points_per_metre,
                       max_attempts=args.max_attempts,
                       generator=args.generator,
-                      overwrite=not args.no_overwrite)
+                      overwrite=not args.no_overwrite,
+                      store=args.store)
 
 
 if __name__ == "__main__":

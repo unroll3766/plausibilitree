@@ -123,6 +123,37 @@ def _load_env(csv):
     return {k: v for k, v in env.items() if k in ENV_KEYS}
 
 
+def _run_one_plot(todo):
+    """Run one plot's stage chain (worker for both the serial path and the
+    --workers process pool, item W35). `todo` is plain picklable data:
+    (index, total, csv, [(script, args_or_None), ...], stop_on_error, dry_run).
+    Writes the .pipeline_done resume marker on success. Returns
+    (plot_name, failed)."""
+    i, total, csv, stage_args, stop_on_error, dry_run = todo
+    name = os.path.splitext(os.path.basename(csv))[0]
+    print(f"[{i}/{total}] {name}")
+    plot_failed = False
+    for script, args in stage_args:
+        if args is None:
+            print(f"    {script}: skipped (not configured for this plot)")
+            continue
+        print(f"    {script}")
+        if not _run(script, args, dry_run):
+            plot_failed = True
+            if stop_on_error:
+                print(f"\nAborting: {script} failed on {name} "
+                      f"(--stop-on-error).")
+                return name, True
+            print(f"    skipping rest of {name}")
+            break
+    if not plot_failed and not dry_run:
+        import dataset_store
+        pdir = os.path.join(os.path.dirname(os.path.abspath(csv)), name)
+        dataset_store.mark_done(pdir)
+    print()
+    return name, plot_failed
+
+
 def run_pipeline(plotdir, *,
                  radius=7.315, seed=42,
                  plot_shape="circle", plot_length=None, plot_width=None,
@@ -144,6 +175,7 @@ def run_pipeline(plotdir, *,
                  stem_map=False, canopy_map=False,
                  extract_trees=False, extract_surroundings=0.0,
                  extract_source="understory",
+                 store="parquet", workers=1, fresh=False,
                  stop_on_error=False, dry_run=False):
     t0 = time.time()
 
@@ -153,10 +185,13 @@ def run_pipeline(plotdir, *,
     # beside them. A previous run of this orchestrator can leave plot_*/
     # directories behind that this run would silently pick up via the glob
     # below, so clear those -- but never touch the plot_*.csv tables, which
-    # are input here, not output.
+    # are input here, not output. Plots marked .pipeline_done are kept for
+    # resume (item W35) unless --fresh forces a clean slate.
     if os.path.isdir(plotdir) and not dry_run:
+        import dataset_store
         stale_dir = [d for d in glob.glob(os.path.join(plotdir, "plot_*"))
-                     if os.path.isdir(d)]
+                     if os.path.isdir(d)
+                     and (fresh or not dataset_store.is_done(d))]
         if stale_dir:
             print(f"[cleanup] removing {len(stale_dir)} stale plot dir(s) in "
                   f"{plotdir}/")
@@ -191,7 +226,8 @@ def run_pipeline(plotdir, *,
     stages.append(("generate_trees.py", lambda c: [
         c, "--seed", seed, "--points-per-metre", points_per_metre,
         "--generator", generator,
-        "--max-attempts", max_attempts]))
+        "--max-attempts", max_attempts,
+        "--store", store]))
     _assemble_shape = (["--plot-shape", plot_shape]
                        + (["--length", plot_length, "--width", plot_width]
                           if plot_shape == "rectangle" else []))
@@ -199,6 +235,7 @@ def run_pipeline(plotdir, *,
         c, "--seed", seed, "--plot-radius", radius,
         "--branch-radius-frac", branch_radius_frac, "--tolerance", tolerance,
         "--rotation-step", rotation_step,
+        "--store", store,
         *_assemble_shape]))
     # derived stages are opt-in (spec Section 5, item W6): stem/canopy
     # maps run only when requested; restructure tolerates their absence
@@ -282,7 +319,8 @@ def run_pipeline(plotdir, *,
 
     info_args = ["--foliage-voxel", foliage_voxel,
                  "--grass-voxel", grass_voxel,
-                 "--voxel-threshold", voxel_threshold]
+                 "--voxel-threshold", voxel_threshold,
+                 "--store", store]
     stages.append(("build_info.py", lambda c: [c, *info_args]))
 
     # retention is always last (spec item W33): once build_info has consumed
@@ -295,29 +333,39 @@ def run_pipeline(plotdir, *,
         n_env = sum(1 for e in envs.values() if e)
         print(f"[env] {n_env} of {len(plot_csvs)} plot(s) carry an env sidecar "
               f"(per-plot terrain/understory settings)\n")
+
+    # per-plot stage args are materialized up front so the worker payload is
+    # plain picklable data (script, args) — the builders are lambdas
+    import dataset_store
+    todo = []
     for i, csv in enumerate(plot_csvs, 1):
         name = os.path.splitext(os.path.basename(csv))[0]
-        print(f"[{i}/{len(plot_csvs)}] {name}")
-        plot_failed = False
-        for script, build in stages:
-            args = build(csv)
-            if args is None:
-                print(f"    {script}: skipped (not configured for this plot)")
-                continue
-            print(f"    {script}")
-            if not _run(script, args, dry_run):
-                plot_failed = True
-                if stop_on_error:
-                    print(f"\nAborting: {script} failed on {name} "
-                          f"(--stop-on-error).")
-                    return 2
-                print(f"    skipping rest of {name}")
-                break
+        pdir = os.path.join(os.path.abspath(plotdir), name)
+        if not dry_run and dataset_store.is_done(pdir):
+            print(f"[{i}/{len(plot_csvs)}] {name}: already done "
+                  f"(.pipeline_done) - skipped (resume, item W35)")
+            ok.append(name)
+            continue
+        todo.append((i, len(plot_csvs), csv, [(s, b(csv)) for s, b in stages],
+                     stop_on_error, dry_run))
+
+    results = []
+    if workers and workers > 1 and len(todo) > 1:
+        # plot-level process pool (item W35): per-plot seeds keep output
+        # identical to serial; each worker runs the plot's stage chain
+        from concurrent.futures import ProcessPoolExecutor
+        print(f"[workers] {workers} plot worker(s) over {len(todo)} plot(s)\n")
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            results = list(pool.map(_run_one_plot, todo,
+                                    chunksize=1))
+    else:
+        results = [_run_one_plot(t) for t in todo]
+
+    for name, plot_failed in results:
         if plot_failed:
             failed.append(name)
         else:
             ok.append(name)
-        print()
 
     dt = time.time() - t0
     print("=" * 60)
@@ -427,6 +475,18 @@ def main():
                     help="abort the batch on the first stage failure")
     ap.add_argument("--dry-run", action="store_true",
                     help="print the commands without running them")
+    ap.add_argument("--store", choices=["json", "parquet"], default="parquet",
+                    help="output store for per-object sidecars: parquet "
+                         "(default; rows in each plot's dataset/ partition, "
+                         "item W35) or json (debug mode: the Section 8.2 JSON "
+                         "layout)")
+    ap.add_argument("--workers", type=int, default=1,
+                    help="plot-level process pool size (item W35); per-plot "
+                         "seeds keep output identical to serial. Completed "
+                         "plots (.pipeline_done) are skipped on re-runs")
+    ap.add_argument("--fresh", action="store_true",
+                    help="remove even completed plot dirs before running "
+                         "(default: completed plots are kept for resume)")
     args = ap.parse_args()
 
     if args.dtm and args.generate_dtm:
@@ -465,6 +525,7 @@ def main():
         extract_trees=args.extract_trees,
         extract_surroundings=args.extract_surroundings,
         extract_source=args.extract_source,
+        store=args.store, workers=args.workers, fresh=args.fresh,
         stop_on_error=args.stop_on_error, dry_run=args.dry_run)
     sys.exit(rc)
 

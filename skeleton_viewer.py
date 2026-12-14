@@ -43,8 +43,19 @@ def order_color(order: int) -> str:
 # headless core
 # ---------------------------------------------------------------------------
 
+PARQUET_PREFIX = "dataset://"
+
+
 def load_skeleton(path: str) -> dict:
-    """Load and minimally validate a skeleton JSON (raw or trimmed)."""
+    """Load and minimally validate a skeleton JSON (raw or trimmed), or a
+    dataset:// pseudo-path into a parquet-mode plot partition (item W35)."""
+    if path.startswith(PARQUET_PREFIX):
+        import dataset_store
+        plot_dir, uid, stage = path[len(PARQUET_PREFIX):].rsplit("/", 2)
+        sk = dataset_store.skeleton_from_elements(plot_dir, uid, stage)
+        if not sk.get("trunk", {}).get("polylines"):
+            raise ValueError(f"{path}: no skeleton geometry in the partition")
+        return sk
     with open(path) as fh:
         sk = json.load(fh)
     if not isinstance(sk, dict) or "trunk" not in sk \
@@ -226,10 +237,24 @@ def default_render_path(skeleton_path: str, ext: str = ".png") -> str:
 
 
 def find_skeletons(path: str) -> list:
-    """Skeleton JSONs to page through: the file itself, or every
-    *_raw_skeleton.json / *_trimmed_skeleton.json under a plot directory."""
-    if os.path.isfile(path):
+    """Skeletons to page through: the file itself, every
+    *_raw_skeleton.json / *_trimmed_skeleton.json under a directory, or —
+    for a plot directory in parquet dataset mode (item W35) — one
+    dataset:// pseudo-path per tree (trimmed stage), read back from the
+    plot's elements.parquet partition."""
+    if os.path.isfile(path) or path.startswith(PARQUET_PREFIX):
         return [path]
+    import dataset_store
+    plot_dirs = [path] + [os.path.join(path, d) for d in sorted(os.listdir(path))] \
+        if os.path.isdir(path) else []
+    pq = [d for d in plot_dirs if os.path.isdir(d)
+          and dataset_store.is_parquet_mode(d)]
+    if pq:
+        out = []
+        for d in pq:
+            for uid in sorted(dataset_store.tree_id_map(d)):
+                out.append(f"{PARQUET_PREFIX}{d}/{uid}/trimmed")
+        return out
     out = []
     for root, _dirs, files in os.walk(path):
         for fn in sorted(files):
@@ -370,7 +395,18 @@ def main():
     ap.add_argument("--angles", action="store_true", help="show branch angles")
     ap.add_argument("--no-order-colors", action="store_true",
                     help="do not colorize by branch order")
+    ap.add_argument("--export-json", metavar="DIR", default=None,
+                    help="parquet-mode plot dir: re-materialize the Section "
+                         "8.2 JSON sidecars from the dataset/ partition into "
+                         "DIR (spot checks / debug mode, item W35) and exit")
     args = ap.parse_args()
+
+    if args.export_json:
+        import dataset_store
+        written = dataset_store.export_plot_json(args.path, args.export_json)
+        print(f"exported {len(written)} JSON sidecar(s) from {args.path} "
+              f"-> {args.export_json}")
+        return
 
     paths = find_skeletons(args.path)
     if not paths:

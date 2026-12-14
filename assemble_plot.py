@@ -646,6 +646,7 @@ def assemble_plot(table_path: str, plot_dir: str | None = None,
                   plot_shape: str = "circle",
                   plot_length_m: float | None = None,
                   plot_width_m: float | None = None,
+                  store: str = "json",
                   verbose: bool = True) -> dict:
     """Rotate, place, collide and trim every tree of one plot.
 
@@ -675,7 +676,16 @@ def assemble_plot(table_path: str, plot_dir: str | None = None,
         uid = str(row["TREE_UID"])
         las_path = layout.cloud_file(trees_dir, f"{uid}_raw")
         skel_path = os.path.join(trees_dir, f"{uid}_raw_skeleton.json")
-        if not (os.path.exists(las_path) and os.path.exists(skel_path)):
+        skel = None
+        if store == "parquet" and not os.path.exists(skel_path):
+            # dataset mode (item W35): the raw skeleton lives in the plot's
+            # dataset/ partition, not in a per-tree JSON
+            import dataset_store
+            cand = dataset_store.skeleton_from_elements(plot_dir, uid, "raw")
+            if cand.get("elements") and os.path.exists(las_path):
+                skel = cand
+        if skel is None and not (os.path.exists(las_path)
+                                 and os.path.exists(skel_path)):
             if verbose:
                 print(f"  {uid}: no generated output, skipping")
             continue
@@ -684,7 +694,8 @@ def assemble_plot(table_path: str, plot_dir: str | None = None,
         pts = np.column_stack([xyz_t, cols_t["semantic_code"].astype(float),
                                cols_t["tree_id"].astype(float)])
         # pts columns: x y z semantic_code tree_id  (provisional semantic)
-        skel = json.load(open(skel_path))
+        if skel is None:
+            skel = json.load(open(skel_path))
         tree = TreeSkeleton(skel, uid, int(skel.get("tree_id", 0)),
                             branch_radius_frac=branch_radius_frac)
 
@@ -797,9 +808,16 @@ def assemble_plot(table_path: str, plot_dir: str | None = None,
             {"tree_id": tid, "semantic_code": sem,
              "branch_code": code, "branch_id": bid},
             level="tree")
-        with open(os.path.join(trees_dir,
-                               f"{tree.tree_uid}_trimmed_skeleton.json"), "w") as f:
-            json.dump(trimmed_skeleton_dict(tree), f, indent=2)
+        tskel = trimmed_skeleton_dict(tree)
+        if store == "parquet":
+            # dataset mode (item W35): trimmed element rows in the plot's
+            # dataset/ partition instead of <uid>_trimmed_skeleton.json
+            import dataset_store
+            dataset_store.record_trimmed_skeleton(plot_dir, tskel)
+        else:
+            with open(os.path.join(trees_dir,
+                                   f"{tree.tree_uid}_trimmed_skeleton.json"), "w") as f:
+                json.dump(tskel, f, indent=2)
 
         scene_xyz.append(kpts[:, :3])
         scene_tid.append(tid)
@@ -854,6 +872,7 @@ def assemble_plot(table_path: str, plot_dir: str | None = None,
         "reflections": reflections,
         "points_raw": int(len(raw)),
         "geo": geo,
+        "store": store,
         "branch_id_encoding": {
             "las_field": "branch_id",
             "formula": "tree_id * {} + element_index + 1".format(ELEMENTS_PER_TREE),
@@ -900,6 +919,9 @@ def main():
                     help=f"rotation quantization in degrees; a multiple of "
                          f"it is drawn from [0, 360) per tree "
                          f"(default {ROTATION_STEP:g})")
+    ap.add_argument("--store", choices=["json", "parquet"], default="json",
+                    help="json = per-tree skeleton JSON sidecars (debug mode); "
+                         "parquet = rows in the plot's dataset/ partition (W35)")
     args = ap.parse_args()
 
     for path in args.csv:
@@ -910,7 +932,8 @@ def main():
                       rotation_step=args.rotation_step,
                       plot_shape=args.plot_shape,
                       plot_length_m=args.length,
-                      plot_width_m=args.width)
+                      plot_width_m=args.width,
+                      store=args.store)
 
 
 if __name__ == "__main__":

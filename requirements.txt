@@ -1,4 +1,5 @@
 numpy
+pyarrow
 laspy
 lazrs
 trimesh

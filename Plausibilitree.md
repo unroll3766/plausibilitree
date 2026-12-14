@@ -793,6 +793,47 @@ blocks' `source_cloud` at it; derived stages (stem/canopy map, terrain,
 understory, extraction, build_info, scene editor) resolve a missing
 preferred source along the same understory > terrain > trimmed > raw chain.
 
+**Dataset store (parquet mode)** (item W35, owner decisions 2026-11-27):
+`run_pipeline.py` has `--store json|parquet`, **parquet is the default**;
+`--store json` is the debug mode that keeps the JSON sidecar layout above.
+In parquet mode the per-tree and per-shrub **JSON sidecars are not written**;
+instead each plot directory carries a Parquet partition at
+`<PLOT_UID>/dataset/` (one partition per plot, so a whole dataset is
+`*/dataset/*.parquet`, readable as one table by any parquet engine):
+
+```
+<PLOT_UID>/
+├── dataset/
+│   ├── trees.parquet     one row per tree: tree_uid, plot_uid, tree_id,
+│   │                     func_group, x, y, generation_json, info_json,
+│   │                     tree_las_rel (relative per-tree cloud path, when
+│   │                     the extraction stage ran)
+│   ├── elements.parquet  one row per skeleton element per stage:
+│   │                     tree_uid, stage ("raw"/"trimmed"), branch_uid,
+│   │                     branch_order, length_m, radius_m, volume_m3,
+│   │                     source, destination_json, geometry_json (branch
+│   │                     base/tip/height/azimuth; trunk polyline points)
+│   └── shrubs.parquet    one row per shrub: shrub_uid, plot_uid,
+│                         info_json, shrub_las_rel
+└── plot_placement/       unchanged: scene JSON, manifest, plot info JSON,
+    individual_trees/     DTM crop, shrub index, retained LAZ cloud,
+    ...                   deep_learning/ rasters (plot-level JSON/rasters stay
+                          JSON/raster files — only the per-object JSON
+                          sidecars move)
+```
+
+The scene JSON carries `"store": "parquet"` so readers can detect the mode.
+Point clouds stay LAZ files (referenced by relative path), rasters stay
+GeoTIFF/ASC. The committed `examples/plot_demo` is pinned to `--store json`
+(the human-inspectable debug layout). `run_pipeline.py --workers N` runs
+plots through a process pool (per-plot recorded seeds keep output identical
+to serial); a plot whose final stage succeeded gets a `.pipeline_done`
+marker in its directory, and re-runs skip marked plots (the per-plot
+dataset partition doubles as the parquet-mode completion record). Viewers
+read parquet mode through `dataset_store` (skeleton_viewer reconstructs a
+skeleton from `elements.parquet`), and `dataset_store.export_plot_json`
+re-materializes the JSON sidecars for spot checks. Requires pyarrow.
+
 ### 8.3 Point cloud dimensions — **[implemented]**
 
 x, y, z plus:
@@ -1103,7 +1144,7 @@ matches the design).
 | W32 | Per-tree/per-shrub deep_learning folders removed (2026-11-27 owner ruling) | individual trees and shrubs no longer get a `deep_learning/` folder: drop every per-object DL key (volume label, stem/canopy feature+label rasters, canopy bbox/hull JSONs) from the tree/shrub layouts and all their writers (restructure.py's per-tree DL block, shrub_outputs.py's per-shrub maps, stem_map.py/canopy_map.py's per-tree crops+masks); the plot-level `plot_placement/deep_learning/` stays. This supersedes the 2026-11 review round's "per-tree/plot DL artifacts stay" for the per-object level. Per-tree DTM crops (terrain.py) key off the plot-level canopy bbox record inlined in the scene instead of per-tree bbox JSONs (Sections 5, 8.2) | closed |
 | W33 | Cloud retention: keep only the last processed plot cloud (2026-11-27 owner ruling) | after the pipeline's final stage, `plot_placement/las/` keeps only the newest of understory > terrain > trimmed > raw and the earlier clouds are deleted (new last stage `retain_cloud.py`, wired into run_pipeline.py after build_info; idempotent, safe to re-run). The scene JSON keeps only the surviving cloud link, drops stage-record cloud links that no longer resolve, and re-points stem_map/canopy_map `source_cloud` at the survivor. stem_map/canopy_map/terrain/understory/build_info/scene_editor resolve a missing preferred source along the same understory > terrain > trimmed > raw chain, so derived stages re-run on a cleaned plot (Sections 4, 5, 8.2, 8.5) | closed |
 | W34 | Degenerate sub-crown branches (found 2026-11-27 via the skeleton viewer + CC on plot_demo_004: branch ids along the bare trunk showed as thin foliage slivers, radius_m = 0 in the skeleton) | `treesim.py` drew the crown base h1 (MIN_CAN_HT) and the widest-crown height h2 (MAX_CAN_W_HT) independently from overlapping ranges with no h2 >= h1 constraint; when h2 < h1 the lower branch band was drawn below the crown base, where the envelope width is zero (rout = 0), yet those branches were still recorded with radius_m = 0 and z-jitter-only lengths. Fix (owner decision 2026-11-27, "clamp + skip"): clamp h2 = max(h2, h1) after sampling, and skip (never record) any branch whose envelope width rout is <= 0, so every recorded branch has positive radius and length (Section 7.4, crown envelope) | closed |
-| W35 | Parquet dataset mode + plot-level multiprocessing for FIA-scale batches (owner decisions 2026-11-27) | at FIA scale the per-tree/per-shrub JSON sidecars (generation, raw+trimmed skeleton, info, shrub info — ~5-6 small files per tree, the skeleton JSONs the largest) are untenable; run_pipeline.py needs a store mode. Decisions: (a) `run_pipeline.py --store json\|parquet` with **parquet as the default** and `--store json` as the debug mode that keeps the current Section 8 JSON layout; (b) in parquet mode only the per-object sidecars move — each plot writes Parquet partitions (elements.parquet with one row per skeleton element, trees.parquet, shrubs.parquet, LAZ cloud referenced by relative path) while plot-level scene/info/manifest/DTM stay JSON (one small file per plot is fine); (c) `--workers N` runs plots through a process pool (per-plot recorded seeds keep output identical to serial; a completed plot's partition is the resume marker, so retries skip done plots and isolate failures); (d) viewers/editors get a small loader shim to read parquet mode, plus a JSON export for spot checks. Requires pyarrow in the ssf env (package approval at implementation time). Implementation must reconcile this Section 8 layout/default and the committed-demo contract (the demo/tests will pin whichever mode they run) | open |
+| W35 | Parquet dataset mode + plot-level multiprocessing for FIA-scale batches (owner decisions 2026-11-27) | at FIA scale the per-tree/per-shrub JSON sidecars (generation, raw+trimmed skeleton, info, shrub info — ~5-6 small files per tree, the skeleton JSONs the largest) are untenable; run_pipeline.py needs a store mode. Decisions: (a) `run_pipeline.py --store json\|parquet` with **parquet as the default** and `--store json` as the debug mode that keeps the current Section 8 JSON layout; (b) in parquet mode only the per-object sidecars move — each plot writes Parquet partitions (elements.parquet with one row per skeleton element, trees.parquet, shrubs.parquet, LAZ cloud referenced by relative path) while plot-level scene/info/manifest/DTM stay JSON (one small file per plot is fine); (c) `--workers N` runs plots through a process pool (per-plot recorded seeds keep output identical to serial; a completed plot's partition is the resume marker, so retries skip done plots and isolate failures); (d) viewers/editors get a small loader shim to read parquet mode, plus a JSON export for spot checks. Requires pyarrow in the ssf env (package approval at implementation time). Implementation must reconcile this Section 8 layout/default and the committed-demo contract (the demo/tests will pin whichever mode they run) | closed (2026-11-27): implemented as `dataset_store.py` + `--store`/`--workers`/`--fresh` on run_pipeline.py; per-plot `<PLOT>/dataset/{trees,elements,shrubs}.parquet` partitions replace the per-object JSON sidecars in parquet mode (Section 8.2 "Dataset store"); stage readers (assemble_plot, stem_map, extract_trees, terrain, build_info) resolve skeletons from the partition in parquet mode; skeleton_viewer pages a parquet plot via dataset:// pseudo-paths and `--export-json` re-materializes the JSON sidecars; `.pipeline_done` marker per plot gives resume (re-runs skip done plots, `--fresh` forces clean). pyarrow 26 installed in the ssf env with owner approval. Verified: parquet vs json runs produce bit-identical clouds and identical elements; serial == --workers 2; the committed demo stays on `--store json` (examples/README notes it) |
 
 Registry of resolved decisions (for provenance):
 

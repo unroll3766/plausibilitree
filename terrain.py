@@ -467,16 +467,21 @@ def _write_tree_terrain(plot_dir, plot_uid, dtm=None):
                      if os.path.isdir(os.path.join(d, n))]
 
     # uid -> tree_id via each tree's trimmed skeleton
-    uid_tid = {}
-    for uid in tree_uids:
-        sk_path = os.path.join(layout.tree_dir(plot_dir, plot_uid, uid),
-                               "textual",
-                               f"{layout.tree_tag(plot_uid, uid)}_trimmed_skeleton.json")
-        if os.path.exists(sk_path):
-            try:
-                uid_tid[uid] = int(json.load(open(sk_path)).get("tree_id"))
-            except Exception:
-                pass
+    import dataset_store
+    if dataset_store.is_parquet_mode(plot_dir):
+        # dataset mode (item W35): straight from trees.parquet
+        uid_tid = dict(dataset_store.tree_id_map(plot_dir))
+    else:
+        uid_tid = {}
+        for uid in tree_uids:
+            sk_path = os.path.join(layout.tree_dir(plot_dir, plot_uid, uid),
+                                   "textual",
+                                   f"{layout.tree_tag(plot_uid, uid)}_trimmed_skeleton.json")
+            if os.path.exists(sk_path):
+                try:
+                    uid_tid[uid] = int(json.load(open(sk_path)).get("tree_id"))
+                except Exception:
+                    pass
 
     n = 0
     for uid in tree_uids:

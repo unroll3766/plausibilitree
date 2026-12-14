@@ -21,3 +21,4 @@ __pycache__/
 *.npy
 .vscode/
 .idea/
+.pipeline_done

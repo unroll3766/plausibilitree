@@ -23,8 +23,12 @@ rasters. The full canonical layout is present; see
 
 ```
 conda run -n ssf python run_pipeline.py examples --radius 15 --seed 42 --points-per-metre 256 \
-    --generate-dtm --understory --stem-map --canopy-map --extract-trees
+    --generate-dtm --understory --stem-map --canopy-map --extract-trees --store json
 ```
+
+The demo is deliberately pinned to `--store json` (the debug layout with
+per-tree JSON sidecars, item W35) so it stays human-inspectable;
+`run_pipeline.py` defaults to `--store parquet` for real dataset runs.
 
 Pipeline outputs you generate elsewhere (e.g. a `plots/` run directory) are
 git-ignored; `examples/` is the only committed plot.

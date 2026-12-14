@@ -566,6 +566,11 @@ def _load_skeletons(trees_dir, plot_uid):
     the stem mask is built from it, not from the point cloud. Trees are keyed by
     their integer tree_id (from the skeleton's own field).
     """
+    import dataset_store
+    plot_dir = os.path.dirname(trees_dir)
+    if dataset_store.is_parquet_mode(plot_dir):
+        # dataset mode (item W35): skeletons are rebuilt from the partition
+        return dataset_store.trimmed_skeletons(plot_dir)
     out = {}
     if not os.path.isdir(trees_dir):
         return out

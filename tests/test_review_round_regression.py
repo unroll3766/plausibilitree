@@ -1264,6 +1264,158 @@ def check_w20_derive(keep: bool = False):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+# ---------------------------------------------------------------------------
+# K. PARQUET DATASET MODE + PLOT-LEVEL MULTIPROCESSING (W35): per-object
+#    sidecars become per-plot dataset/*.parquet partitions; plot-level files
+#    stay JSON; serial == parallel; done-marker resume
+# ---------------------------------------------------------------------------
+
+def check_w35_dataset(keep: bool = False):
+    print("== K. parquet dataset mode + workers (W35) ==")
+    import shutil
+    import subprocess
+    import tempfile
+
+    import dataset_store
+
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    tmp = tempfile.mkdtemp(prefix="w35_")
+    try:
+        # --- unit: upsert merges column groups instead of clobbering ------
+        p = os.path.join(tmp, "plot_u")
+        os.makedirs(p)
+        dataset_store.record_tree_generation(
+            p, {"tree_uid": "001", "plot_uid": "plot_u", "tree_id": 1,
+                "func_group": "HW", "x": 1.0, "y": 2.0}, {"tree_uid": "001"})
+        dataset_store.record_tree_info(p, "001", {"TREE_DBH": 0.4})
+        row = dataset_store.tree_row(p, "001")
+        check("upsert merges: generation survives the info write",
+              json.loads(row["generation_json"])["func_group"] == "HW"
+              and json.loads(row["info_json"])["TREE_DBH"] == 0.4
+              and int(row["tree_id"]) == 1)
+
+        # --- unit: skeleton round-trips through the partition -------------
+        demo_skel = os.path.join(repo, "examples", "plot_demo",
+                                 "individual_trees", "plot_demo_004",
+                                 "textual", "plot_demo_004_trimmed_skeleton.json")
+        sk = json.load(open(demo_skel))
+        p2 = os.path.join(tmp, "plot_s")
+        os.makedirs(p2)
+        dataset_store.record_tree_generation(
+            p2, {"tree_uid": sk["tree_uid"], "plot_uid": "plot_s",
+                 "tree_id": sk["tree_id"], "func_group": "HW", "x": 0, "y": 0},
+            sk)
+        dataset_store.record_trimmed_skeleton(p2, sk)
+        back = dataset_store.skeleton_from_elements(p2, sk["tree_uid"], "trimmed")
+        check("elements round-trip: same uids/orders/radii",
+              [(e["BRANCH_UID"], e["BRANCH_ORDER"], round(e["BRANCH_RADIUS"], 9))
+               for e in back["elements"]]
+              == [(e["BRANCH_UID"], e["BRANCH_ORDER"], round(e["BRANCH_RADIUS"], 9))
+                  for e in sk["elements"]])
+        check("branch geometry round-trips (base/tip)",
+              len(back["branches"]) == len(sk["branches"])
+              and all(abs(b1["base"][0] - b2["base"][0]) < 1e-9
+                      for b1, b2 in zip(sorted(back["branches"],
+                                                   key=lambda b: b["base"]),
+                                        sorted(sk["branches"],
+                                               key=lambda b: b["base"]))))
+        check("trunk polylines + segments rebuilt",
+              len(back["trunk"]["polylines"]) == len(sk["trunk"]["polylines"])
+              and len(back["trunk"]["segments"]) == len(sk["trunk"]["segments"]))
+
+        # export re-materializes the JSON sidecars
+        out = os.path.join(tmp, "export")
+        written = dataset_store.export_plot_json(p2, out)
+        check("export_plot_json writes skeleton + generation JSON",
+              any(w.endswith("_trimmed_skeleton.json") for w in written)
+              and any(w.endswith("_generation.json") for w in written))
+
+        # --- e2e: mini pipeline run in parquet mode vs json mode -----------
+        src_csv = os.path.join(repo, "examples", "plot_demo.csv")
+        runs = {}
+        for mode in ("parquet", "json"):
+            d = os.path.join(tmp, f"run_{mode}")
+            os.makedirs(d)
+            shutil.copy(src_csv, d)
+            r = subprocess.run(
+                [sys.executable, os.path.join(repo, "run_pipeline.py"), d,
+                 "--radius", "15", "--seed", "42", "--points-per-metre", "64",
+                 "--store", mode],
+                capture_output=True, text=True)
+            check(f"mini pipeline run ({mode} mode) exits 0",
+                  r.returncode == 0, (r.stderr or "")[-300:])
+            runs[mode] = os.path.join(d, "plot_demo")
+
+        pp, jp = runs["parquet"], runs["json"]
+        check("parquet mode: dataset partitions exist",
+              all(os.path.isfile(dataset_store.table_path(pp, t))
+                  for t in (dataset_store.TREES_TABLE,
+                            dataset_store.ELEMENTS_TABLE)))
+        check("parquet mode: scene JSON records store=parquet",
+              json.load(open(os.path.join(
+                  pp, "plot_placement", "textual",
+                  "plot_demo_scene.json")))["store"] == "parquet")
+        check("parquet mode: no per-tree skeleton JSONs",
+              not glob.glob(os.path.join(
+                  pp, "individual_trees", "*", "textual",
+                  "*_skeleton.json")))
+        check("parquet mode: plot-level info/scene JSON stay",
+              os.path.isfile(os.path.join(pp, "plot_placement", "textual",
+                                          "plot_demo_info.json")))
+        check("json mode: per-tree skeleton JSONs exist (debug mode)",
+              bool(glob.glob(os.path.join(
+                  jp, "individual_trees", "*", "textual",
+                  "*_trimmed_skeleton.json"))))
+        check("resume marker written",
+              dataset_store.is_done(pp) and dataset_store.is_done(jp))
+
+        # mode equivalence: clouds identical, elements identical
+        import laspy
+        import numpy as np
+        ca = laspy.read(glob.glob(os.path.join(
+            pp, "plot_placement", "las", "*.laz"))[0])
+        cb = laspy.read(glob.glob(os.path.join(
+            jp, "plot_placement", "las", "*.laz"))[0])
+        xa = np.sort(np.vstack([np.asarray(ca.x), np.asarray(ca.y),
+                                np.asarray(ca.z)]).T, axis=0)
+        xb = np.sort(np.vstack([np.asarray(cb.x), np.asarray(cb.y),
+                                np.asarray(cb.z)]).T, axis=0)
+        check("parquet vs json: retained cloud identical",
+              len(ca.x) == len(cb.x) and float(np.abs(xa - xb).max()) == 0.0)
+        ep = dataset_store.read_elements(pp)
+        ej = []
+        for f in sorted(glob.glob(os.path.join(
+                jp, "individual_trees", "*", "textual",
+                "*_trimmed_skeleton.json"))):
+            ej += json.load(open(f))["elements"]
+        check("parquet vs json: trimmed element count matches",
+              len(ep[ep["stage"] == "trimmed"]) == len(ej),
+              f"{len(ep[ep['stage'] == 'trimmed'])} vs {len(ej)}")
+
+        # resume: a second run skips the done plot
+        r = subprocess.run(
+            [sys.executable, os.path.join(repo, "run_pipeline.py"),
+             os.path.dirname(pp), "--radius", "15", "--seed", "42",
+             "--points-per-metre", "64", "--store", "parquet"],
+            capture_output=True, text=True)
+        check("resume: done plot skipped on re-run",
+              r.returncode == 0 and "skipped" in r.stdout)
+
+        # viewer shim: find_skeletons/load_skeleton on the parquet plot dir
+        import skeleton_viewer as sv
+        paths = sv.find_skeletons(pp)
+        check("viewer shim: pseudo-paths per tree",
+              len(paths) == len(dataset_store.tree_id_map(pp))
+              and all(p.startswith(sv.PARQUET_PREFIX) for p in paths))
+        sk2 = sv.load_skeleton(paths[0])
+        check("viewer shim: skeleton loads from partition",
+              bool(sk2.get("trunk", {}).get("polylines"))
+              and bool(sk2.get("elements")))
+    finally:
+        if not keep:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main(keep: bool = False) -> int:
     print("review-round regression suite (W22-W31 probes)")
     check_shrub_placement(keep)
@@ -1276,6 +1428,7 @@ def main(keep: bool = False) -> int:
     check_skeleton_viewer(keep)
     check_w34_crown(keep)
     check_w20_derive(keep)
+    check_w35_dataset(keep)
     print()
     if fails:
         print(f"REVIEW-ROUND SUITE FAILED ({len(fails)}): {fails}")

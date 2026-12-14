@@ -48,6 +48,10 @@ def _resolve_source(plot_dir: str, plot_uid: str, source: str) -> str | None:
 
 def _skeleton_index(plot_dir: str, plot_uid: str) -> dict:
     """{tree_id: tree_uid} from the canonical trimmed skeletons."""
+    import dataset_store
+    if dataset_store.is_parquet_mode(plot_dir):
+        # dataset mode (item W35): uid -> tree_id straight from trees.parquet
+        return {tid: uid for uid, tid in dataset_store.tree_id_map(plot_dir).items()}
     out = {}
     it = os.path.join(plot_dir, layout.INDIVIDUAL_TREES)
     if not os.path.isdir(it):

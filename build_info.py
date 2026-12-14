@@ -40,6 +40,7 @@ import json
 import os
 
 import numpy as np
+import pandas as pd
 
 import georef
 import layout
@@ -185,6 +186,16 @@ def _dbh(skel):
 
 def _skeletons(plot_dir, plot_uid):
     """tree_id -> (uid, skeleton dict) for every tree."""
+    import dataset_store
+    if dataset_store.is_parquet_mode(plot_dir):
+        # dataset mode (item W35): skeletons live in the parquet partition
+        out = {}
+        for _, r in dataset_store.read_trees(plot_dir).iterrows():
+            uid = str(r["tree_uid"])
+            sk = dataset_store.skeleton_from_elements(plot_dir, uid, "trimmed")
+            if sk.get("elements"):
+                out[int(sk.get("tree_id", 0))] = (uid, sk)
+        return out
     out = {}
     d = os.path.join(plot_dir, layout.INDIVIDUAL_TREES)
     if not os.path.isdir(d):
@@ -502,9 +513,22 @@ def build_plot_info(plot_dir, plot_uid, skels, tree_infos, coord_system, units,
 
 
 def _shrub_totals(plot_dir, plot_uid):
-    """Sum shrub volumes from the per-shrub info JSONs (sampled shape:
+    """Sum shrub volumes from the per-shrub info records (sampled shape:
     mesh is the shrub volume per the notes.md ruling; primitive is the
     analytic NOMINAL reference)."""
+    import dataset_store
+    if dataset_store.is_parquet_mode(plot_dir):
+        # dataset mode (item W35): infos live in shrubs.parquet
+        n, mesh, prim = 0, 0.0, 0.0
+        for _, r in dataset_store.read_shrubs(plot_dir).iterrows():
+            if pd.isna(r.get("info_json")):
+                continue
+            doc = json.loads(r["info_json"])
+            v = (doc.get("shrub_characteristics") or {}).get("volume_m3", {})
+            n += 1
+            mesh += float(v.get("mesh") or 0.0)
+            prim += float(v.get("primitive") or 0.0)
+        return {"n": n, "volume": mesh, "primitive": prim}
     import glob as _glob
     pattern = os.path.join(plot_dir, "individual_shrubs",
                           f"{plot_uid}_shrub_*", "textual", "*_info.json")
@@ -548,7 +572,7 @@ def _grass_stats(plot_cloud, grass_voxel, voxel_threshold):
 
 def build_info(csv_path, plot_dir=None, *, coord_system="local", units="meters",
                foliage_voxel=0.1, grass_voxel=0.1, voxel_threshold=1,
-               verbose=True):
+               store="json", verbose=True):
     # plot_uid is the plot dir's basename when given (matches the pipeline), else
     # the csv stem. Both yield e.g. "plot_1_1".
     if plot_dir is not None:
@@ -595,15 +619,21 @@ def build_info(csv_path, plot_dir=None, *, coord_system="local", units="meters",
         info["neighborhood"] = nb
         tree_infos[tid] = info
 
-        out = os.path.join(_tree_textual(plot_dir, plot_uid, uid),
-                           f"{layout.tree_tag(plot_uid, uid)}_info.json")
-        os.makedirs(os.path.dirname(out), exist_ok=True)
-        with open(out, "w") as f:
-            json.dump(info, f, indent=2)
+        if store == "parquet":
+            # dataset mode (item W35): info row in the plot's dataset/
+            # partition instead of <tag>_info.json
+            import dataset_store
+            dataset_store.record_tree_info(plot_dir, uid, info)
+        else:
+            out = os.path.join(_tree_textual(plot_dir, plot_uid, uid),
+                               f"{layout.tree_tag(plot_uid, uid)}_info.json")
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            with open(out, "w") as f:
+                json.dump(info, f, indent=2)
 
     n_shrub = build_shrub_info(plot_dir, plot_uid, coord_system, units,
                                foliage_voxel, voxel_threshold,
-                               plot_cloud)
+                               plot_cloud, store=store)
 
     # plot info (runs after the shrub info so VOL_SHRUB sums the
     # per-shrub info JSONs)
@@ -689,8 +719,10 @@ def _shrub_neighborhood(plot_cloud, this_sid, bbox, voxel_size, voxel_threshold)
 
 
 def build_shrub_info(plot_dir, plot_uid, coord_system, units,
-                     voxel_size, voxel_threshold, plot_cloud=None):
-    """Write per-shrub _info.json files (mirrors the tree info)."""
+                     voxel_size, voxel_threshold, plot_cloud=None,
+                     store="json"):
+    """Write per-shrub info records (JSON files, or shrubs.parquet rows in
+    dataset mode — mirrors the tree info)."""
     geoms = _shrub_geoms(plot_dir, plot_uid)
     if not geoms:
         return 0
@@ -734,11 +766,15 @@ def build_shrub_info(plot_dir, plot_uid, coord_system, units,
             "neighborhood": _shrub_neighborhood(
                 plot_cloud, s, bbox, voxel_size, voxel_threshold),
         }
-        out = os.path.join(_shrub_textual(plot_dir, plot_uid, uid),
-                           f"{layout.shrub_tag(plot_uid, uid)}_info.json")
-        os.makedirs(os.path.dirname(out), exist_ok=True)
-        with open(out, "w") as f:
-            json.dump(info, f, indent=2)
+        if store == "parquet":
+            import dataset_store
+            dataset_store.record_shrub_info(plot_dir, uid, plot_uid, info)
+        else:
+            out = os.path.join(_shrub_textual(plot_dir, plot_uid, uid),
+                               f"{layout.shrub_tag(plot_uid, uid)}_info.json")
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            with open(out, "w") as f:
+                json.dump(info, f, indent=2)
         written += 1
     return written
 
@@ -755,13 +791,17 @@ def main():
                     help="GRASS_VOXEL: m per side for grass voxel volumes")
     ap.add_argument("--voxel-threshold", type=int, default=1,
                     help="points per occupied voxel for all voxel volumes")
+    ap.add_argument("--store", choices=["json", "parquet"], default="json",
+                    help="json = per-object info JSONs (debug mode); parquet = "
+                         "rows in the plot's dataset/ partition (W35)")
     args = ap.parse_args()
     for c in args.csv:
         build_info(c, plot_dir=args.plot_dir, coord_system=args.coord_system,
                    units=args.units,
                    foliage_voxel=args.foliage_voxel,
                    grass_voxel=args.grass_voxel,
-                   voxel_threshold=args.voxel_threshold)
+                   voxel_threshold=args.voxel_threshold,
+                   store=args.store)
 
 
 if __name__ == "__main__":

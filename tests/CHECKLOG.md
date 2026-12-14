@@ -371,3 +371,14 @@ Re-entries only when behavior changes. Long-form narrative lives in
   FUNC_GROUP now raises a clear ValueError at load (was ambiguous-Series
   crash on legacy per-tree CSVs). GUI repro: select '312' column, Generate
   -> OK; run_all.py exit 0, 473 PASS 0 FAIL; check.py clean.
+- 2026-11-27 — W35 parquet dataset mode + workers verified: pyarrow 26
+  installed in ssf (owner-approved). Mini pipeline runs in both modes exit 0;
+  parquet vs json retained clouds bit-identical (max diff 0.0, all extra dims
+  equal), trimmed element counts match; serial == --workers 2 (clouds diff
+  0.0, elements equal); .pipeline_done resume skips done plots; skeleton
+  round-trips through elements.parquet match the json demo (93 elements /
+  92 branches, geometry exact); skeleton_viewer pages parquet plots via
+  dataset:// paths and --export-json re-materializes 18 sidecars. 18 new
+  probes in section K; run_all.py exit 0, 491 PASS 0 FAIL; check.py clean.
+  Demo regenerated with --store json: only diff was scene "store" field +
+  timestamps (reverted; demo stays json-pinned).

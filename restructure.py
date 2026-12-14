@@ -334,13 +334,19 @@ def restructure_plot(csv_path, plot_dir=None, verbose=True):
     # (plot volume JSON retired; superseded by build_info's _info.json)
 
     # ---- per-tree: move textual artifacts, drop internal staging ----------
+    # (in parquet mode, item W35, the per-tree sidecar JSONs were never
+    # written — generate/assemble recorded them in the dataset/ partition —
+    # so there is nothing to move)
+    import dataset_store
+    parquet = dataset_store.is_parquet_mode(plot_dir)
     for uid in uids:
-        _move(os.path.join(flat_it, f"{uid}_generation.json"),
-              layout.tree_path(plot_dir, plot_uid, uid, "generation"))
-        _move(os.path.join(flat_it, f"{uid}_raw_skeleton.json"),
-              layout.tree_path(plot_dir, plot_uid, uid, "raw_skeleton"))
-        _move(os.path.join(flat_it, f"{uid}_trimmed_skeleton.json"),
-              layout.tree_path(plot_dir, plot_uid, uid, "trimmed_skeleton"))
+        if not parquet:
+            _move(os.path.join(flat_it, f"{uid}_generation.json"),
+                  layout.tree_path(plot_dir, plot_uid, uid, "generation"))
+            _move(os.path.join(flat_it, f"{uid}_raw_skeleton.json"),
+                  layout.tree_path(plot_dir, plot_uid, uid, "raw_skeleton"))
+            _move(os.path.join(flat_it, f"{uid}_trimmed_skeleton.json"),
+                  layout.tree_path(plot_dir, plot_uid, uid, "trimmed_skeleton"))
         # per-tree clouds are internal staging only (item W6): trimmed
         # geometry survives in the plot clouds + skeleton JSONs, and the
         # extraction stage is the only thing that writes per-object las

@@ -45,8 +45,24 @@ fia_helper.py CA_TREE_SMALL.csv -o plots -r 15 --seed 42
 Every default matches the first example (terrain/understory and the derived
 stages off by default), so the flags above are only needed to change them;
 `python run_pipeline.py plots` alone runs the CORE pipeline (plot clouds +
-JSONs, no maps) once `plots/` has been populated by
+sidecars, no maps) once `plots/` has been populated by
 `fia_helper.py`.
+
+## Store mode and parallelism (item W35)
+
+- `--store parquet` (**default**): per-tree/per-shrub JSON sidecars are not
+  written; each plot gets a `dataset/` partition (`trees.parquet`,
+  `elements.parquet`, `shrubs.parquet` — one row per tree / skeleton element /
+  shrub, clouds referenced by relative LAZ path). Plot-level files (scene,
+  manifest, plot info, DTM, rasters) stay JSON. Reads back via
+  `dataset_store.py`; `skeleton_viewer.py <plot dir>` pages the partition and
+  `--export-json DIR` re-materializes the JSON sidecars.
+- `--store json`: the debug mode — the classic Section 8.2 JSON sidecar
+  layout (what the committed `examples/plot_demo` uses).
+- `--workers N`: plot-level process pool (default 1 = serial). Per-plot seeds
+  make parallel output identical to serial. A plot that finished gets a
+  `.pipeline_done` marker and is skipped on re-runs; `--fresh` removes even
+  completed plots.
 
 ## How it works
 

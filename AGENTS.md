@@ -78,7 +78,7 @@ adds facts specific to this repository.
   entries (per the global check-log rule) go to `tests/CHECKLOG.md`.
 
 ## Environment
-- Conda env: `ssf` (numpy, pandas, laspy 2.7 with lazrs, trimesh 5.1,
+- Conda env: `ssf` (numpy, pandas, pyarrow 26, laspy 2.7 with lazrs, trimesh 5.1,
   scipy, matplotlib, rasterio).
 - Run everything through the wrapper: `conda run -n ssf python <script>`.
   Invoking the env's python (or `python3`) as a standalone command is
@@ -155,13 +155,14 @@ adds facts specific to this repository.
   recorded branch has positive radius and length; found via the skeleton
   viewer + CC on plot_demo_004, where overlapping MIN_CAN_HT/MAX_CAN_W_HT
   ranges drew h2 < h1 and produced zero-radius branches along the bare
-  trunk).
-- Open: W8 (HELIOS++), W9 (polygon mesh), W10 (downed woody debris), W35 (2026-11-27
-  owner decisions: run_pipeline gets `--store json|parquet` with parquet the
-  default and `--workers N` plot-level multiprocessing; in parquet mode only
-  the per-tree/per-shrub JSON sidecars move to per-plot Parquet partitions
-  (elements/trees/shrubs + LAZ path), plot-level JSONs stay; needs pyarrow in
-  the ssf env at implementation time). See Plausibilitree.md Section 11.
+  trunk), W35 (2026-11-27: parquet dataset mode + plot multiprocessing —
+  run_pipeline `--store json|parquet` with parquet the default, `--workers N`
+  pool, `--fresh`; per-plot `<PLOT>/dataset/{trees,elements,shrubs}.parquet`
+  replace per-object JSON sidecars in parquet mode via dataset_store.py;
+  `.pipeline_done` marker = resume; pyarrow in the ssf env; demo pinned to
+  `--store json`).
+- Open: W8 (HELIOS++), W9 (polygon mesh), W10 (downed woody debris). See
+  Plausibilitree.md Section 11.
 - Owner rulings (2026-11 review round): deep learning is out of scope —
   normalize.py and the per-shrub deep_learning volume labels are retired;
   at a fork the larger daughter keeps the parent order (radius, ties by

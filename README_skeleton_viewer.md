@@ -12,6 +12,15 @@ python skeleton_viewer.py examples/plot_demo        # page through the plot's tr
 Given a directory, the viewer pages through every `*_raw_skeleton.json` /
 `*_trimmed_skeleton.json` under it with Prev / Next.
 
+In parquet dataset mode (item W35) there are no skeleton JSONs; point the
+viewer at the plot directory instead and it pages through the trees
+rebuilt from the `dataset/elements.parquet` partition:
+
+```
+conda run -n ssf python skeleton_viewer.py plots/plot_11519        # parquet-mode plot
+conda run -n ssf python skeleton_viewer.py plots/plot_11519 --export-json out/   # re-materialize JSON sidecars
+```
+
 ## Toggles
 
 - **Radius (cylinders)** — on (default): every skeleton segment is drawn as a

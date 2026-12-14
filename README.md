@@ -55,13 +55,19 @@ conda run -n ssf python run_pipeline.py plots --radius 15 --seed 42 \
     --points-per-metre 256 --generate-dtm --understory --stem-map --canopy-map --extract-trees
 ```
 
-This is the documented default run — the same command regenerates
-`examples/plot_demo`. Every other flag is optional (stage switches and
-tuning knobs); the full reference is `run_pipeline.py --help` and
-[README_run_pipeline.md](README_run_pipeline.md). Terrain always runs
+This is the documented default run — the same command (plus `--store json`)
+regenerates `examples/plot_demo`. Every other flag is optional (stage
+switches and tuning knobs); the full reference is `run_pipeline.py --help`
+and [README_run_pipeline.md](README_run_pipeline.md). Terrain always runs
 (flat plane by default; `--generate-dtm`/`--dtm` for relief), `--understory`
 adds shrubs and grass. Normalization is out of scope: the DL side owns it.
 Training lives in the companion project `../SimpleSynthForest-DL`.
+
+By default the run writes **parquet dataset mode** (item W35): per-object
+sidecars go to each plot's `dataset/*.parquet` partition instead of many
+small JSONs — pass `--store json` for the human-readable JSON layout, and
+`--workers N` to process plots in parallel. The committed demo is kept in
+json mode on purpose (it is the inspectable example).
 
 ### Step 3 — inspect the output
 

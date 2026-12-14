@@ -81,7 +81,8 @@ def build_full_fixture(outdir: str, ppm: int = 64, seed: int = SEED) -> str:
                      points_per_metre=ppm, limit=1,
                      generate_dtm=True, understory=True,
                      stem_map=True, canopy_map=True,
-                     extract_trees=True, extract_source="trimmed")
+                     extract_trees=True, extract_source="trimmed",
+                     store="json")   # fixtures inspect the JSON sidecars (W35)
     if rc not in (0, None):
         raise RuntimeError(f"fixture pipeline failed with exit code {rc}")
     return os.path.join(outdir, PLOT_UID)
@@ -95,7 +96,8 @@ def build_core_fixture(outdir: str, ppm: int = 16,
     from run_pipeline import run_pipeline
     build_tree_list(outdir, n_trees=2)
     rc = run_pipeline(outdir, radius=RADIUS_M, seed=seed,
-                      points_per_metre=ppm, limit=1)
+                      points_per_metre=ppm, limit=1,
+                      store="json")   # fixtures inspect the JSON sidecars (W35)
     if rc not in (0, None):
         raise RuntimeError(f"core fixture pipeline failed with exit code {rc}")
     return os.path.join(outdir, PLOT_UID)
@@ -125,7 +127,8 @@ def build_geo_fixture(outdir: str, ppm: int = 32, seed: int = 7) -> str:
                       stem_map=True, canopy_map=True,
                       extract_trees=True, extract_source="trimmed",
                       shrub_cover=0.9, shrub_width_min=0.8,
-                      shrub_width_max=1.6)
+                      shrub_width_max=1.6,
+                      store="json")   # fixtures inspect the JSON sidecars (W35)
     if rc not in (0, None):
         raise RuntimeError(f"geo fixture pipeline failed (exit {rc})")
     return os.path.join(outdir, "plot_geo")
