@@ -47,6 +47,7 @@ Requires: pandas
 from __future__ import annotations
 
 import json
+import math
 import os
 
 import pandas as pd
@@ -101,7 +102,9 @@ def validate_plot(plot: dict) -> None:
         if missing:
             raise ValueError(f"tree {i} is missing required attribute(s) "
                              f"{missing}")
-        if float(t["DBH"]) <= 0 or not float(t["HT"]) > 0:
+        dbh, ht = float(t["DBH"]), float(t["HT"])
+        if not (math.isfinite(dbh) and dbh > 0) \
+                or not (math.isfinite(ht) and ht > 0):
             raise ValueError(f"tree {t['TREE_UID']!r} has non-physical "
                              f"DBH={t['DBH']} / HT={t['HT']}")
     shape = plot.get("plot_shape", "circle")
@@ -195,7 +198,7 @@ def _load_plot_csv(path: str) -> dict:
     sibling plot_<UID>_report.json when it exists; a hand-authored CSV
     without one defaults to a circle with unknown dimensions, which callers
     override with their own geometry arguments."""
-    df = pd.read_csv(path, dtype={"TREE_UID": str},
+    df = pd.read_csv(path, dtype={"TREE_UID": str, "TREE_CODE": str},
                      float_precision="round_trip")
     plot = {"plot_uid": os.path.splitext(os.path.basename(path))[0],
             "plot_shape": "circle", "plot_radius_m": None,

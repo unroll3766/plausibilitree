@@ -385,8 +385,11 @@ open/save too).
 The open path accepts either source, detected by content (item W20): a
 parameter dictionary (JSON keyed by FUNC_GROUP, or a legacy CSV with a
 FUNC_GROUP column) loads as today; a canonical tree list (Section 8.1 — CSV
-with the required tree-attribute columns, or JSON with a `trees` array)
-derives a starting dictionary instead. Derivation (item W20, closed
+with the required tree-attribute columns, or JSON with a non-empty `trees`
+list — a dictionary may legally carry a FUNC_GROUP named `trees`) derives a
+starting dictionary instead. `TREE_CODE` is read as a string per Section 8.1
+(integral numeric codes collapse to the int form), and non-finite DBH/HT are
+rejected at tree-list validation. Derivation (item W20, closed
 2026-11-27): the base is the shipped `data/functional_groups.json`; the
 derived table is that base plus one entry per distinct `TREE_CODE` in the
 list (overriding a same-named base entry), where the entry's `DBH_MIN` /

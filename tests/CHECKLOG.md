@@ -353,3 +353,12 @@ Re-entries only when behavior changes. Long-form narrative lives in
   full 8.6 key set via W31 fill), JSON list form, load_source routing.
   14 new probes in review-suite section J; run_all.py exit 0, 464 PASS
   0 FAIL; check.py clean.
+- 2026-11-27 — W20 review fixes verified (independent child review of 5ef3a1d
+  found 4 defects): JSON sniff now requires a non-empty "trees" list (a
+  dictionary group named "trees" no longer misroutes; derived dicts with a
+  "trees" entry save and reopen), resolve_tree_code catches OverflowError
+  (TREE_CODE "inf"), TREE_CODE read as string at CSV load + integral-float
+  collapse (entry "108" not "108.0"), validate_plot rejects non-finite
+  DBH/HT. 6 new probes in section J (20 total). run_all.py exit 0,
+  470 PASS 0 FAIL; demo regen byte-identical except generated_utc/LAS
+  timestamps (reverted); check.py clean.

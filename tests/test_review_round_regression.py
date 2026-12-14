@@ -1178,6 +1178,66 @@ def check_w20_derive(keep: bool = False):
         check("load_source leaves dictionary files on the old path",
               list(dic.columns) == list(ref.columns)
               and set(dic["FUNC_GROUP"]) == set(ref["FUNC_GROUP"]))
+
+        # adversarial sniff cases (review 2026-11-27): a dictionary may carry
+        # a FUNC_GROUP literally named "trees"; empty trees array is not a list
+        trap = os.path.join(tmp, "trap.json")
+        obj = json.load(open(fg))
+        obj["trees"] = dict(obj["DEFAULT"])       # group named "trees"
+        json.dump(obj, open(trap, "w"))
+        check("dictionary JSON with a 'trees' group is not sniffed as a list",
+              not param_editor.is_tree_list_source(trap)
+              and "trees" in param_editor.load_source(trap)["FUNC_GROUP"].values)
+        empty = os.path.join(tmp, "empty.json")
+        json.dump({"trees": []}, open(empty, "w"))
+        check("empty trees array is not a tree-list source",
+              not param_editor.is_tree_list_source(empty))
+
+        # save -> reopen round-trip of a derived dictionary whose entry is
+        # named "trees": the saved file must reopen through load_source
+        tr = os.path.join(tmp, "plot_tr.csv")
+        with open(tr, "w") as fh:
+            fh.write("TREE_UID,X,Y,DBH,HT,TREE_CODE\nt1,0,0,0.3,20,trees\n")
+        derived = param_editor.derive_dictionary(tr)
+        out = os.path.join(tmp, "derived.json")
+        param_editor.save_table(derived, out)
+        back = param_editor.load_source(out)
+        check("derived dictionary with a 'trees' entry saves and reopens",
+              "trees" in set(back["FUNC_GROUP"])
+              and not param_editor.is_tree_list_source(out))
+
+        # TREE_CODE robustness: inf must not crash resolution; all-numeric
+        # code column must derive an entry named '108', not '108.0'
+        inf = os.path.join(tmp, "plot_inf.csv")
+        with open(inf, "w") as fh:
+            fh.write("TREE_UID,X,Y,DBH,HT,TREE_CODE\nt1,0,0,0.3,20,inf\n")
+        try:
+            dfinf = param_editor.derive_dictionary(inf)
+            check("TREE_CODE 'inf' resolves to DEFAULT without OverflowError",
+                  "inf" in set(dfinf["FUNC_GROUP"])
+                  and dfinf.set_index("FUNC_GROUP").loc["inf", "A0"]
+                  == base.loc["DEFAULT", "A0"])
+        except OverflowError:
+            check("TREE_CODE 'inf' resolves to DEFAULT without OverflowError",
+                  False, "OverflowError escaped")
+        num = os.path.join(tmp, "plot_num.csv")
+        with open(num, "w") as fh:
+            fh.write("TREE_UID,X,Y,DBH,HT,TREE_CODE\n"
+                     "a,0,0,0.3,20,108\nb,1,1,0.4,25,108\n")
+        dfn = param_editor.derive_dictionary(num)
+        check("all-numeric TREE_CODE column derives entry '108' (not '108.0')",
+              "108" in set(dfn["FUNC_GROUP"])
+              and "108.0" not in set(dfn["FUNC_GROUP"]))
+
+        # non-finite sizes are rejected at tree-list validation (Section 8.1)
+        bad = os.path.join(tmp, "plot_bad.csv")
+        with open(bad, "w") as fh:
+            fh.write("TREE_UID,X,Y,DBH,HT,TREE_CODE\nt1,0,0,inf,20,HW\n")
+        try:
+            param_editor.derive_dictionary(bad)
+            check("non-finite DBH rejected by tree-list validation", False)
+        except ValueError:
+            check("non-finite DBH rejected by tree-list validation", True)
     finally:
         if not keep:
             shutil.rmtree(tmp, ignore_errors=True)

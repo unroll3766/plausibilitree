@@ -49,6 +49,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
 import time
@@ -160,7 +161,10 @@ def is_tree_list_source(path) -> bool:
             obj = json.load(fh)
     except (json.JSONDecodeError, OSError, UnicodeDecodeError):
         return False
-    return isinstance(obj, dict) and "trees" in obj
+    # a dictionary may legally carry a FUNC_GROUP literally named "trees",
+    # so a tree list is a non-empty "trees" *list*, not just the key
+    return (isinstance(obj, dict) and isinstance(obj.get("trees"), list)
+            and len(obj["trees"]) > 0)
 
 
 def resolve_tree_code(code, known, spcd_map) -> str:
@@ -174,11 +178,19 @@ def resolve_tree_code(code, known, spcd_map) -> str:
         return mapped
     try:
         mapped = spcd_map.get(int(float(code)))
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, OverflowError):
         mapped = None
     if mapped is not None and mapped in known:
         return mapped
     return "DEFAULT"
+
+
+def _code_str(c) -> str:
+    """TREE_CODE as a clean string: integral floats (JSON numeric codes)
+    collapse to the int form so the derived entry is '312', not '312.0'."""
+    if isinstance(c, float) and math.isfinite(c) and c.is_integer():
+        return str(int(c))
+    return str(c)
 
 
 def derive_dictionary(tree_list_path, base_db_path=None) -> pd.DataFrame:
@@ -201,7 +213,7 @@ def derive_dictionary(tree_list_path, base_db_path=None) -> pd.DataFrame:
     known = set(base.index)
 
     trees = plot["trees"].copy()
-    trees["TREE_CODE"] = trees["TREE_CODE"].astype(str)
+    trees["TREE_CODE"] = trees["TREE_CODE"].map(_code_str)
     out = base.copy()
     src_name = os.path.basename(str(tree_list_path))
     for code, grp in trees.groupby("TREE_CODE", sort=True):
