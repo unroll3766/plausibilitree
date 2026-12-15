@@ -38,6 +38,7 @@
   },
   "points_raw": 10496,
   "geo": null,
+  "store": "json",
   "branch_id_encoding": {
     "las_field": "branch_id",
     "formula": "tree_id * 100000 + element_index + 1",
@@ -4200,7 +4201,7 @@
       "4": "med_veg_0.5-2m",
       "5": "high_veg>2m"
     },
-    "semantic_note": "semantic_code carries object identity (1 trunk, 2 branch, 3 foliage, 6 ground), orthogonal to the height-based classification"
+    "semantic_note": "semantic_code carries object identity (1 trunk, 2 branch, 3 foliage, 0 ground), orthogonal to the height-based classification"
   },
   "understory": {
     "shrub_cover": 0.15,

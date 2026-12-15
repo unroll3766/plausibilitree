@@ -375,7 +375,7 @@ def build_terrain(csv_path, dtm_path=None, plot_dir=None, *, density=None,
     # --- ground points ---
     ground, ground_hag = sample_ground(dtm, x_min, y_min, x_max, y_max,
                                         density, noise, rng)
-    ground_sem = np.full(len(ground), schema.SEM_GROUND, dtype=np.int8)   # 6
+    ground_sem = np.full(len(ground), schema.SEM_GROUND, dtype=np.int8)   # 0
     ground_code = np.zeros(len(ground), dtype=np.int8)                    # not-tree
     ground_bid = np.zeros(len(ground), dtype=np.int32)                    # not-branch
 
@@ -430,7 +430,7 @@ def build_terrain(csv_path, dtm_path=None, plot_dir=None, *, density=None,
             "classes": {"2": "ground", "3": "low_veg<=0.5m",
                         "4": "med_veg_0.5-2m", "5": "high_veg>2m"},
             "semantic_note": ("semantic_code carries object identity "
-                              "(1 trunk, 2 branch, 3 foliage, 6 ground), "
+                              "(1 trunk, 2 branch, 3 foliage, 0 ground), "
                               "orthogonal to the height-based classification"),
             "plot_terrain_las": layout.plot_rel(plot_dir, plot_uid, "terrain_las"),
         }

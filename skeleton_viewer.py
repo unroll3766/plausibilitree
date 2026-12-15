@@ -387,8 +387,9 @@ def main():
     ap.add_argument("path", help="skeleton JSON file, or a plot directory "
                                  "to page through its trees")
     ap.add_argument("--render", metavar="OUT",
-                    help="headless: render the skeleton to OUT (.png/.jpg/"
-                         ".jpeg) without opening the GUI (file input only)")
+                    help="headless: render a single skeleton to OUT (.png/.jpg/"
+                         ".jpeg) without opening the GUI (a JSON file or a "
+                         "dataset:// pseudo-path)")
     ap.add_argument("--no-radius", action="store_true",
                     help="start with polylines instead of cylinders")
     ap.add_argument("--ids", action="store_true", help="show branch IDs")
