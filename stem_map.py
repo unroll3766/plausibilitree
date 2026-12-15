@@ -49,10 +49,9 @@ import numpy as np
 import pandas as pd
 
 import georef
-from las import read_points_las, read_canonical_las
+from las import read_canonical_las
 import layout
 import schema
-import tree_list
 
 
 def _taper_radius(base_radius, total_height, h):
@@ -600,18 +599,6 @@ def _load_skeletons(trees_dir, plot_uid):
                 except Exception:
                     pass
     return out
-
-
-def _tree_uid(tree_id, table_path):
-    """Best-effort zero-padded TREE_UID string for a numeric tree id."""
-    try:
-        df = tree_list.trees_frame(table_path)
-        hit = df[df["TREE_UID"].astype(int) == int(tree_id)]
-        if len(hit):
-            return str(hit.iloc[0]["TREE_UID"])
-    except Exception:
-        pass
-    return f"{int(tree_id):03d}"
 
 
 def main():

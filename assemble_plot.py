@@ -46,7 +46,7 @@ import os
 import numpy as np
 import pandas as pd
 
-from las import export_points_las, read_points_las, export_canonical_las, read_canonical_las
+from las import export_canonical_las, read_canonical_las
 import georef
 import layout
 import schema

@@ -149,29 +149,3 @@ def export_points_las(filename, points, scale=0.001, extra_fields=None):
         setattr(las, name, arr)
 
     _write_atomic(las, filename)
-
-
-def read_points_las(filename, extra_fields=None):
-    """Read a LAS written by export_points_las back into an (N, 5[+]) array.
-
-    Columns are x, y, z, semantic, tree_id, then any names given in
-    extra_fields, in order. Missing extra dimensions come back as zeros so a
-    raw cloud can be read with the same call as a trimmed one.
-    """
-    las = laspy.read(filename)
-    cols = [np.asarray(las.x, dtype=np.float64),
-            np.asarray(las.y, dtype=np.float64),
-            np.asarray(las.z, dtype=np.float64)]
-    n = len(cols[0])
-
-    def _get(name):
-        try:
-            return np.asarray(getattr(las, name), dtype=np.float64)
-        except (AttributeError, ValueError):
-            return np.zeros(n, dtype=np.float64)
-
-    cols.append(_get("semantic"))
-    cols.append(_get("tree_id"))
-    for name in (extra_fields or []):
-        cols.append(_get(name))
-    return np.column_stack(cols)

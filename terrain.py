@@ -35,7 +35,7 @@ import numpy as np
 
 import georef
 import layout
-from las import read_points_las, export_points_las, export_canonical_las, read_canonical_las
+from las import export_canonical_las, read_canonical_las
 import schema
 
 # LAS classification codes

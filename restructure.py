@@ -48,7 +48,7 @@ from rasterio.transform import from_origin
 
 import georef
 import layout
-from las import read_points_las, read_canonical_las
+from las import read_canonical_las
 from stem_map import BREAST_HEIGHT_M, STEM_SECTION, STEM_CLASS
 from canopy_map import BRANCH_CLASS, canopy_hull
 import schema

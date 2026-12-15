@@ -44,7 +44,7 @@ import numpy as np
 import pandas as pd
 
 import georef
-from las import read_points_las, read_canonical_las
+from las import read_canonical_las
 import layout
 import schema
 from stem_map import RasterGrid, _write_geotiff

@@ -32,7 +32,7 @@ import sys
 import numpy as np
 
 import layout
-from las import read_points_las, export_points_las, export_canonical_las, read_canonical_las
+from las import export_canonical_las, read_canonical_las
 from terrain import DTM, classify_by_hag, CLASS_GROUND
 import schema
 import vegetation as veg
