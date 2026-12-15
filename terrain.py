@@ -434,8 +434,7 @@ def build_terrain(csv_path, dtm_path=None, plot_dir=None, *, density=None,
                               "orthogonal to the height-based classification"),
             "plot_terrain_las": layout.plot_rel(plot_dir, plot_uid, "terrain_las"),
         }
-        with open(scene_path, "w") as f:
-            json.dump(scene, f, indent=2)
+        layout.write_json_atomic(scene_path, scene)
 
     if verbose:
         vc = np.unique(veg_class, return_counts=True)
@@ -455,23 +454,26 @@ def _write_tree_terrain(plot_dir, plot_uid, dtm=None):
     the optional canopy-map stage.
     """
     scene_path = layout.plot_path(plot_dir, plot_uid, "scene", create=False)
-    tree_uids, canopy_boxes = [], {}
+    scene_uids, canopy_boxes = [], {}
     if os.path.exists(scene_path):
         scene = json.load(open(scene_path))
-        tree_uids = list(scene.get("trees", {}).keys())
+        scene_uids = list(scene.get("trees", {}).keys())
         for b in (scene.get("canopy_map") or {}).get("bounding_boxes_inline", []):
             canopy_boxes[int(b["tree_id"])] = b.get("bbox_world")
-    if not tree_uids:
-        d = os.path.join(plot_dir, layout.INDIVIDUAL_TREES)
-        tree_uids = [n.rsplit("_", 1)[-1] for n in sorted(os.listdir(d))
-                     if os.path.isdir(os.path.join(d, n))]
 
-    # uid -> tree_id via each tree's trimmed skeleton
+    # uid -> tree_id via each tree's trimmed skeleton (json mode) or the
+    # dataset partition (parquet mode, item W35 — per-tree dirs and sidecar
+    # JSONs do not exist there, so the scene/listdir uid sources are empty)
     import dataset_store
     if dataset_store.is_parquet_mode(plot_dir):
-        # dataset mode (item W35): straight from trees.parquet
         uid_tid = dict(dataset_store.tree_id_map(plot_dir))
+        tree_uids = sorted(uid_tid)
     else:
+        tree_uids = scene_uids
+        if not tree_uids:
+            d = os.path.join(plot_dir, layout.INDIVIDUAL_TREES)
+            tree_uids = [n.rsplit("_", 1)[-1] for n in sorted(os.listdir(d))
+                         if os.path.isdir(os.path.join(d, n))]
         uid_tid = {}
         for uid in tree_uids:
             sk_path = os.path.join(layout.tree_dir(plot_dir, plot_uid, uid),

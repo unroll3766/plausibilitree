@@ -99,7 +99,12 @@ def _grid_from_tif(path, anchor=None):
 
 
 def _tree_uids(plot_dir):
-    """UIDs of generated trees, from the flat *_raw_skeleton.json filenames."""
+    """UIDs of generated trees. Json mode: from the flat *_raw_skeleton.json
+    filenames. Parquet mode (item W35): the flat sidecar JSONs are never
+    written, so the uids come from the dataset partition instead."""
+    import dataset_store
+    if dataset_store.is_parquet_mode(plot_dir):
+        return sorted(dataset_store.tree_id_map(plot_dir))
     d = os.path.join(plot_dir, layout.INDIVIDUAL_TREES)
     uids = []
     for fn in os.listdir(d):
@@ -450,8 +455,7 @@ def _load(path):
 
 def _dump(path, obj):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as f:
-        json.dump(obj, f, indent=2)
+    layout.write_json_atomic(path, obj)
 
 
 def main():
