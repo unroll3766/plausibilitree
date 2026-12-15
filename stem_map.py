@@ -545,8 +545,7 @@ def build_stem_map(csv_path, plot_dir=None,
     if os.path.exists(scene_path):
         scene = json.load(open(scene_path))
         scene["stem_map"] = stem_map_meta
-        with open(scene_path, "w") as f:
-            json.dump(scene, f, indent=2)
+        layout.write_json_atomic(scene_path, scene)
     else:
         stem_map_meta["_note"] = "scene JSON not found; stem_map metadata orphaned"
 

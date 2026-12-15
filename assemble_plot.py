@@ -893,8 +893,8 @@ def assemble_plot(table_path: str, plot_dir: str | None = None,
             "unassigned_value": 0,
         },
     }
-    with open(os.path.join(place_dir, f"{plot_uid}_scene.json"), "w") as f:
-        json.dump(scene, f, indent=2)
+    layout.write_json_atomic(os.path.join(place_dir, f"{plot_uid}_scene.json"),
+                             scene)
 
     if verbose:
         print(f"{plot_uid}: {len(trees)} trees, {len(raw):,} points")

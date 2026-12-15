@@ -322,8 +322,7 @@ def build_canopy_map(csv_path, plot_dir=None,
     if os.path.exists(scene_path):
         scene = json.load(open(scene_path))
         scene["canopy_map"] = canopy_meta
-        with open(scene_path, "w") as f:
-            json.dump(scene, f, indent=2)
+        layout.write_json_atomic(scene_path, scene)
 
     if verbose:
         print(f"{plot_uid}: CHM {grid.width}x{grid.height} px @ "

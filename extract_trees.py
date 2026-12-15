@@ -169,8 +169,7 @@ def _update_scene(plot_dir, plot_uid, resolved, new_links):
     shrubs = scene.setdefault("shrubs", {})
     for uid, rel in new_links["shrubs"].items():
         shrubs.setdefault(uid, {})[f"{resolved}_las"] = rel
-    with open(scene_path, "w") as fh:
-        json.dump(scene, fh, indent=2)
+    layout.write_json_atomic(scene_path, scene)
 
 
 def main():

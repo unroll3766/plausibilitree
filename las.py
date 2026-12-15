@@ -1,3 +1,5 @@
+import os
+
 import numpy as np
 import laspy
 
@@ -5,6 +7,26 @@ import laspy
 # (laspy compresses by extension via the lazrs backend and decompresses
 # transparently on read, for either extension). The layout names its clouds
 # `.laz`; `.las` targets stay plain LAS.
+
+
+def _write_atomic(las, filename):
+    """las.write to a temp file in the same directory (keeping the target's
+    suffix, so the LAZ/LAS backend is picked the same way), then os.replace —
+    a crash mid-write cannot leave a truncated cloud at its final path."""
+    import tempfile
+    d = os.path.dirname(filename) or "."
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=os.path.basename(filename) + ".",
+                               suffix=os.path.splitext(filename)[1] or ".las")
+    os.close(fd)
+    try:
+        las.write(tmp)
+        os.replace(tmp, filename)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def export_canonical_las(filename, xyz, extra, level="plot", scale=0.001):
@@ -41,7 +63,7 @@ def export_canonical_las(filename, xyz, extra, level="plot", scale=0.001):
     las.classification = cols["classification"].astype(np.uint8)
     for name in fields:
         setattr(las, name, cols[name])
-    las.write(filename)
+    _write_atomic(las, filename)
 
 
 def read_canonical_las(filename, level="plot"):
@@ -126,7 +148,7 @@ def export_points_las(filename, points, scale=0.001, extra_fields=None):
     for name, arr in extra_arrays.items():
         setattr(las, name, arr)
 
-    las.write(filename)
+    _write_atomic(las, filename)
 
 
 def read_points_las(filename, extra_fields=None):

@@ -404,14 +404,14 @@ def _tree_id_of(uid):
 # plot info + orchestration
 # ---------------------------------------------------------------------------
 def _scene(plot_dir, plot_uid):
-    """Scene JSON dict, or {} when missing/unparsable."""
+    """Scene JSON dict, or {} when the file is missing. A present but
+    unparsable scene raises: a truncated write must not read back as an
+    empty plot."""
     scene_path = layout.plot_path(plot_dir, plot_uid, "scene", create=False)
     if not os.path.exists(scene_path):
         return {}
-    try:
-        return json.load(open(scene_path))
-    except Exception:
-        return {}
+    with open(scene_path) as fh:
+        return json.load(fh)
 
 
 def _plot_area(scene):

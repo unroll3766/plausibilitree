@@ -48,6 +48,7 @@ Requires: numpy, pandas, matplotlib, tkinter (stdlib), trimesh (via treesim)
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import math
 import os
@@ -55,6 +56,7 @@ import sys
 import time
 
 import fia_helper
+import layout
 import tree_list
 
 import numpy as np
@@ -257,11 +259,15 @@ def save_table(df, path):
                           (v.item() if hasattr(v, "item") else v))
                       for k, v in row.items()}
                for code, row in d.iterrows()}
-        with open(path, "w") as fh:
-            json.dump(obj, fh, indent=2)
-            fh.write("\n")
+        # atomic: an editor crash mid-save must not destroy the source file
+        buf = io.StringIO()
+        json.dump(obj, buf, indent=2)
+        buf.write("\n")
+        layout.write_text_atomic(path, buf.getvalue())
         return
-    df.to_csv(path, index=False)
+    tmp = str(path) + ".tmp"
+    df.to_csv(tmp, index=False)
+    os.replace(tmp, path)
 
 
 def coerce_cell(col: int, txt: str):

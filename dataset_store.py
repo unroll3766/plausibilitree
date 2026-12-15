@@ -23,8 +23,9 @@ The scene JSON carries "store": "parquet". The per-plot partition plus a
 the resume record: re-runs skip marked plots.
 
 Tables are rewritten read-modify-write per stage (per-plot tables hold one
-row per tree/shrub/element, so this is cheap and keeps every stage's write
-atomic per plot). Requires pyarrow (pandas to_parquet/read_parquet).
+row per tree/shrub/element, so this is cheap); each write goes to a temp file
+and is os.replace'd into place, so a crash mid-write cannot leave a truncated
+table for readers. Requires pyarrow (pandas to_parquet/read_parquet).
 
 Viewers read through here: skeleton_from_elements() rebuilds a skeleton
 JSON dict from elements.parquet; export_plot_json() re-materializes the
@@ -83,8 +84,10 @@ def is_parquet_mode(plot_dir: str) -> bool:
 
 def mark_done(plot_dir: str) -> str:
     path = os.path.join(plot_dir, DONE_MARKER)
-    with open(path, "w") as fh:
+    tmp = path + ".tmp"
+    with open(tmp, "w") as fh:
         fh.write("done\n")
+    os.replace(tmp, path)
     return path
 
 
@@ -104,10 +107,22 @@ def read_table(plot_dir: str, name: str, cols: list) -> pd.DataFrame:
 
 
 def write_table(plot_dir: str, name: str, df: pd.DataFrame, cols: list) -> str:
+    """Write the table atomically: parquet to a temp file in the same
+    directory, then os.replace, so a crash mid-write cannot truncate the
+    table readers see."""
     os.makedirs(dataset_dir(plot_dir), exist_ok=True)
     out = df.reindex(columns=cols)
     path = table_path(plot_dir, name)
-    out.to_parquet(path, index=False)
+    tmp = path + ".tmp"
+    try:
+        out.to_parquet(tmp, index=False)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
     return path
 
 

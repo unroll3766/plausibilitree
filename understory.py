@@ -241,8 +241,7 @@ def build_understory(csv_path, plot_dir=None, *, dtm_path=None, seed=0,
                               ">=1 on shrub points, 0 elsewhere"),
             "plot_understory_las": layout.plot_rel(plot_dir, plot_uid, "understory_las"),
         }
-        with open(scene_path, "w") as f:
-            json.dump(scene, f, indent=2)
+        layout.write_json_atomic(scene_path, scene)
 
     if verbose:
         print(f"{plot_uid}: understory +{len(s_pts):,} shrub ({len(shrub_geom)} "

@@ -75,8 +75,7 @@ def retain_last_cloud(plot_dir: str, plot_uid: str, verbose: bool = True):
             if isinstance(b, dict) and key in b:
                 if not os.path.exists(os.path.join(root, b[key])):
                     b.pop(key)
-        with open(scene_path, "w") as f:
-            json.dump(scene, f, indent=2)
+        layout.write_json_atomic(scene_path, scene)
 
     if verbose:
         print(f"{plot_uid}: retained {survivor} cloud"

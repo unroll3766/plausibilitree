@@ -39,11 +39,40 @@ before the switch remain readable without regeneration.
 
 from __future__ import annotations
 
+import io
+import json
 import os
+import tempfile
 
 INDIVIDUAL_TREES = "individual_trees"
 INDIVIDUAL_SHRUBS = "individual_shrubs"
 PLOT_PLACEMENT = "plot_placement"
+
+
+def write_text_atomic(path, text):
+    """Write text to a temp file in the same directory, then os.replace, so a
+    crash mid-write never leaves a truncated file at `path` (scene JSONs and
+    parameter dictionaries are read back by later stages / the editor)."""
+    d = os.path.dirname(path) or "."
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=os.path.basename(path) + ".",
+                               suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as fh:
+            fh.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def write_json_atomic(path, obj, indent=2):
+    """write_text_atomic(path, json.dumps(obj, indent=indent))."""
+    buf = io.StringIO()
+    json.dump(obj, buf, indent=indent)
+    write_text_atomic(path, buf.getvalue())
 
 
 # ---------------------------------------------------------------------------
