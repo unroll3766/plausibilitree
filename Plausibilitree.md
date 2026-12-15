@@ -731,7 +731,6 @@ Required attributes:
 | TREE_UID | string | unique tree id in the list | | ex: 0001, 0002 |
 | X | float | local x of tree centroid, metres from lower-left | [0, PLOT_LENGTH] rect / [0, 2 PLOT_RADIUS] circle | |
 | Y | float | local y of tree centroid, metres from lower-left | [0, PLOT_WIDTH] rect / [0, 2 PLOT_RADIUS] circle | |
-| Z | float | local z of tree base, metres | [0, inf) | typically 0 |
 | DBH | float | trunk diameter at breast height, metres | (MIN_DBH, inf) | |
 | HT | float | tree height above ground, metres | (0, 120) | tallest known tree is ~116 m |
 | TREE_CODE | string | vegetation type code (species, functional group) | | resolution order: species code -> functional group -> DEFAULT |
@@ -740,6 +739,7 @@ Optional attributes:
 
 | Attribute | Type | Description | Range | Notes |
 |---|---|---|---|---|
+| Z | float | local z of tree base, metres | [0, inf) | defaults to the plot plane (0); placement is 2D and the terrain stage sets z, but the value is carried through to CSV/JSON output (fia_helper writes 0.0) |
 | LON | float | centroid longitude, EPSG:4326 | [-180.0, 180.0] | plot center + local placement; absent without a known plot center |
 | LAT | float | centroid latitude, EPSG:4326 | [-90.0, 90.0] | plot center + local placement; absent without a known plot center |
 | ELEV | float | base elevation, metres (EPSG:5773) | [-500, 5000] | plot center + local placement; absent without a known plot center |
@@ -806,8 +806,10 @@ instead each plot directory carries a Parquet partition at
 ├── dataset/
 │   ├── trees.parquet     one row per tree: tree_uid, plot_uid, tree_id,
 │   │                     func_group, x, y, generation_json, info_json,
-│   │                     tree_las_rel (relative per-tree cloud path, when
-│   │                     the extraction stage ran)
+│   │                     raw_header_json, trimmed_header_json (skeleton
+│   │                     headers needed to rebuild skeletons from
+│   │                     elements.parquet), tree_las_rel (relative per-tree
+│   │                     cloud path, when the extraction stage ran)
 │   ├── elements.parquet  one row per skeleton element per stage:
 │   │                     tree_uid, stage ("raw"/"trimmed"), branch_uid,
 │   │                     branch_order, length_m, radius_m, volume_m3,
@@ -1026,13 +1028,12 @@ vertical jitter). Resolution and conflict rules in Section 3.3.
 | GRASS_PATCH_SCALE | float | 5.0 | grass vigor patch scale, m |
 | GRASS_CANDIDATE_DENSITY | float | 200.0 | grass candidate density, per m^2 |
 | CANOPY_ATTENUATION | float | 0.3 | vegetation reduction near tree canopies, 0-1 |
-| MAX_DENSITY | int | 5000 | normalization: max points per m^3/cube (derived stage) |
 
 These surface as per-script CLI flags fanned out by run_pipeline; the
 stem/canopy/DTM knobs carry the notes.md names (--stem-resolution,
 --stem-section, --chm-resolution, --dtm-resolution; W19). build_info's
---occupied-voxel flags cover foliage and neighbor-class accounting until
-W16 splits FOLIAGE_VOXEL / GRASS_VOXEL. Shrub volume
+--occupied-voxel flags cover foliage and neighbor-class accounting
+(FOLIAGE_VOXEL / GRASS_VOXEL, split since W16). Shrub volume
 is never voxel-based (sampled-shape ruling, Section 8.4).
 
 ## 10. Coordinate reference policy — **[implemented]**
@@ -1151,8 +1152,10 @@ Registry of resolved decisions (for provenance):
 - Tree list contract: minimal list + tree-code parameter dict (module
   parameters never in the tree list); placement belongs to the FIA helper.
 - SST-specific formats are quarantined in Section 7.
-- Semantic codes: 1 trunk, 2 branch, 3 foliage, 4 shrub, 5 grass, 6 ground,
-  9 noise (the earlier 8/9/0 draft values are withdrawn).
+- Semantic codes: 0 ground (doubling as "no class needed" — ground/noise are
+  the traditional LAS classification's job, so there are no separate
+  unassigned/noise codes), 1 trunk, 2 branch, 3 foliage, 8 shrub, 9 grass
+  (W14 ruling, Section 8.3).
 - Trimmed points are removed at trim time; no per-point trimmed dimension
   (structural record in skeletons and scene JSON counts).
 - HELIOS++ export and polygon meshes are planned (not current) work.
