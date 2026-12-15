@@ -382,3 +382,20 @@ Re-entries only when behavior changes. Long-form narrative lives in
   probes in section K; run_all.py exit 0, 491 PASS 0 FAIL; check.py clean.
   Demo regenerated with --store json: only diff was scene "store" field +
   timestamps (reverted; demo stays json-pinned).
+- 2026-12-14 — 2026-12-14 codebase-review fixes (read-only review, see
+  ~/agent-memory/projects/plausibilitree-review-2026-12-14.md): (a)
+  sst_generator.resolve_tree_code/_spcd_mapped catch OverflowError like the
+  W20 param_editor fix — TREE_CODE 'inf'/'1e999' no longer crashes the whole
+  generate_trees batch via entry_for; (b) restructure._tree_uids and
+  terrain._write_tree_terrain take tree uids from dataset_store.tree_id_map
+  in parquet mode — fresh parquet run now logs "restructured N trees" (was 0),
+  deletes the staged per-tree clouds, and writes one DTM crop per tree (was 0);
+  (c) atomic writes: layout.write_json_atomic/write_text_atomic (temp +
+  os.replace) used by all scene writers, param_editor.save_table, and
+  dataset_store.write_table/mark_done; las.py writes clouds via temp +
+  os.replace keeping the .laz suffix; build_info._scene raises on a corrupt
+  scene instead of returning {}; (d) tree_list.validate_plot finite-checks
+  X/Y/Z and wraps float() failures in a friendly ValueError. Probes added to
+  review-suite sections J/K (OverflowError x4, parquet scene/staged/DTM x5,
+  atomic/corrupt x3, X/Y/Z x4). check.py clean; run_all.py exit 0, 508 PASS
+  0 FAIL.

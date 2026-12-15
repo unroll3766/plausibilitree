@@ -1222,6 +1222,24 @@ def check_w20_derive(keep: bool = False):
         except OverflowError:
             check("TREE_CODE 'inf' resolves to DEFAULT without OverflowError",
                   False, "OverflowError escaped")
+
+        # same guard on the generation path (sst_generator, not just the
+        # editor): non-finite numeric codes must resolve to DEFAULT, and
+        # entry_for must not raise (generate_trees calls it per tree)
+        gen = sst_generator.SSTGenerator(param_dict_path=fg)
+        for bad_code in ("inf", "-inf", "1e999", "nan"):
+            try:
+                resolved = gen.resolve_tree_code(bad_code)
+                entry = gen.entry_for(bad_code, 0.3, 20.0)
+                check(f"generator resolve_tree_code({bad_code!r}) -> DEFAULT "
+                      "without OverflowError",
+                      resolved == "DEFAULT"
+                      and entry["A0"] == base.loc["DEFAULT", "A0"])
+            except OverflowError:
+                check(f"generator resolve_tree_code({bad_code!r}) -> DEFAULT "
+                      "without OverflowError", False, "OverflowError escaped")
+        check("generator _spcd_mapped('inf') returns None",
+              gen._spcd_mapped("inf") is None)
         num = os.path.join(tmp, "plot_num.csv")
         with open(num, "w") as fh:
             fh.write("TREE_UID,X,Y,DBH,HT,TREE_CODE\n"
@@ -1240,6 +1258,27 @@ def check_w20_derive(keep: bool = False):
             check("non-finite DBH rejected by tree-list validation", False)
         except ValueError:
             check("non-finite DBH rejected by tree-list validation", True)
+
+        # 2026-12-14 review: X/Y/Z are validated too — a non-finite position
+        # must not pass validation and poison placement downstream
+        import tree_list
+        for col, val in (("X", "inf"), ("Y", "nan"), ("Z", "-inf")):
+            row = {"TREE_UID": "t1", "X": 0.0, "Y": 0.0, "Z": 1.5,
+                   "DBH": 0.3, "HT": 20.0, "TREE_CODE": "HW"}
+            row[col] = val
+            try:
+                tree_list.validate_plot({"trees": [row]})
+                check(f"non-finite {col} rejected by validate_plot", False)
+            except ValueError:
+                check(f"non-finite {col} rejected by validate_plot", True)
+        try:
+            tree_list.validate_plot({"trees": [
+                {"TREE_UID": "t1", "X": 0, "Y": 0, "DBH": "abc", "HT": 20.0,
+                 "TREE_CODE": "HW"}]})
+            check("non-numeric DBH rejected with a friendly ValueError", False)
+        except ValueError as e:
+            check("non-numeric DBH rejected with a friendly ValueError",
+                  "non-numeric" in str(e))
 
         # editor readback: the label column stays a string (a numeric-looking
         # group code must not become 312.0 and crash/rename on Generate)
@@ -1340,7 +1379,7 @@ def check_w35_dataset(keep: bool = False):
             r = subprocess.run(
                 [sys.executable, os.path.join(repo, "run_pipeline.py"), d,
                  "--radius", "15", "--seed", "42", "--points-per-metre", "64",
-                 "--store", mode],
+                 "--generate-dtm", "--canopy-map", "--store", mode],
                 capture_output=True, text=True)
             check(f"mini pipeline run ({mode} mode) exits 0",
                   r.returncode == 0, (r.stderr or "")[-300:])
@@ -1391,6 +1430,59 @@ def check_w35_dataset(keep: bool = False):
         check("parquet vs json: trimmed element count matches",
               len(ep[ep["stage"] == "trimmed"]) == len(ej),
               f"{len(ep[ep['stage'] == 'trimmed'])} vs {len(ej)}")
+
+        # 2026-12-14 review follow-up: in parquet mode the flat sidecar
+        # JSONs do not exist, so restructure/terrain must take tree uids from
+        # the dataset partition, not from filenames/scene/listdir
+        n_map = len(dataset_store.tree_id_map(pp))
+        scene_p = json.load(open(os.path.join(
+            pp, "plot_placement", "textual", "plot_demo_scene.json")))
+        scene_j = json.load(open(os.path.join(
+            jp, "plot_placement", "textual", "plot_demo_scene.json")))
+        check("parquet mode: restructure records every tree in scene['trees']",
+              n_map > 0 and len(scene_p["trees"]) == n_map,
+              f"{len(scene_p.get('trees', {}))} vs {n_map}")
+        check("parquet vs json: scene['trees'] count matches",
+              len(scene_p["trees"]) == len(scene_j["trees"]))
+        check("parquet mode: staged per-tree clouds cleaned from the flat dir",
+              not glob.glob(os.path.join(pp, "individual_trees", "*_raw.laz"))
+              and not glob.glob(os.path.join(
+                  pp, "individual_trees", "*_trimmed.laz")))
+        n_dtm_p = len(glob.glob(os.path.join(
+            pp, "individual_trees", "*", "textual", "*_dtm.asc")))
+        n_dtm_j = len(glob.glob(os.path.join(
+            jp, "individual_trees", "*", "textual", "*_dtm.asc")))
+        check("parquet mode: tree DTM crops written for every tree",
+              n_dtm_p == n_map, f"{n_dtm_p} vs {n_map}")
+        check("parquet vs json: tree DTM crop count matches",
+              n_dtm_p == n_dtm_j, f"{n_dtm_p} vs {n_dtm_j}")
+
+        # 2026-12-14 review: atomic writes — tables/marker/scene land via
+        # temp + os.replace (no .tmp left behind), and a corrupt scene JSON
+        # raises in build_info._scene instead of reading back as {}
+        import layout
+        aj = os.path.join(tmp, "atomic.json")
+        layout.write_json_atomic(aj, {"a": 1})
+        check("write_json_atomic: parseable output, no temp file left",
+              json.load(open(aj)) == {"a": 1}
+              and not glob.glob(os.path.join(tmp, "*.tmp")))
+        check("parquet tables + done marker leave no temp files",
+              not glob.glob(os.path.join(pp, "dataset", "*.tmp"))
+              and not glob.glob(os.path.join(pp, ".pipeline_done.tmp"))
+              and len(dataset_store.read_trees(pp)) == n_map)
+        import build_info
+        scene_p_path = os.path.join(pp, "plot_placement", "textual",
+                                    "plot_demo_scene.json")
+        orig_scene = open(scene_p_path).read()
+        with open(scene_p_path, "w") as fh:
+            fh.write("{truncated")
+        try:
+            build_info._scene(pp, "plot_demo")
+            check("corrupt scene JSON raises in build_info._scene", False)
+        except json.JSONDecodeError:
+            check("corrupt scene JSON raises in build_info._scene", True)
+        finally:
+            layout.write_json_atomic(scene_p_path, json.loads(orig_scene))
 
         # resume: a second run skips the done plot
         r = subprocess.run(
