@@ -239,7 +239,7 @@ class SSTGenerator(GeneratorModule):
             mapped = self._spcd().get(int(float(code)))
             if mapped in known:
                 return mapped
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):
             pass
         return "DEFAULT"
 
@@ -247,7 +247,7 @@ class SSTGenerator(GeneratorModule):
         """The SPCD map hit for a numeric code string, or None."""
         try:
             return self._spcd().get(int(float(code)))
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):
             return None
 
     @staticmethod

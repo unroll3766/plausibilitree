@@ -102,11 +102,22 @@ def validate_plot(plot: dict) -> None:
         if missing:
             raise ValueError(f"tree {i} is missing required attribute(s) "
                              f"{missing}")
-        dbh, ht = float(t["DBH"]), float(t["HT"])
+        try:
+            dbh, ht = float(t["DBH"]), float(t["HT"])
+            x, y = float(t["X"]), float(t["Y"])
+            z = float(t["Z"]) if t.get("Z") is not None \
+                and not pd.isna(t["Z"]) else None
+        except (ValueError, TypeError) as e:
+            raise ValueError(f"tree {t.get('TREE_UID')!r} has a non-numeric "
+                             f"attribute ({e})") from e
         if not (math.isfinite(dbh) and dbh > 0) \
                 or not (math.isfinite(ht) and ht > 0):
             raise ValueError(f"tree {t['TREE_UID']!r} has non-physical "
                              f"DBH={t['DBH']} / HT={t['HT']}")
+        if not (math.isfinite(x) and math.isfinite(y)) \
+                or (z is not None and not math.isfinite(z)):
+            raise ValueError(f"tree {t['TREE_UID']!r} has non-finite "
+                             f"X={t['X']} / Y={t['Y']} / Z={t.get('Z')}")
     shape = plot.get("plot_shape", "circle")
     if shape not in ("circle", "rectangle", "square", "CIRCLE", "RECTANGLE"):
         raise ValueError(f"unknown plot_shape {shape!r}")
