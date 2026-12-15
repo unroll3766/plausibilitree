@@ -90,9 +90,9 @@ rebuild or port. Read [README.md](README.md) first for the overall workflow.
       classification by height above ground, HAG column, per-tree DTM crops.
       (Per-tree terrain sub-clouds retire under W6: the plot terrain cloud +
       tree_id are the record.)
-- [ ] **Understory** (optional, requires terrain; `understory.py` +
-      `vegetation.py`): seeded shrub layer (jittered ellipsoid meshes, avoided
-      around tree canopies) and grass layer (Poisson thinning of a
+- [ ] **Understory** (optional; `understory.py` + `vegetation.py`): seeded
+      shrub layer (jittered ellipsoid meshes, avoided around tree canopies)
+      and grass layer (Poisson thinning of a
       diamond-square vigor field, attenuated under canopy), per-shrub ids.
       (Per-tree understory sub-clouds retire under W6.)
 - [ ] **Interactive scene editor** (`scene_editor.py`): GUI to tune terrain,
@@ -140,17 +140,18 @@ rebuild or port. Read [README.md](README.md) first for the overall workflow.
 
 ## 4. Deep learning (separate companion project)
 
-- [x] Lives in the companion project `../SimpleSynthForest-DL` (see its
-      README): cloud cache building, autoencoder + encoder registry,
-      training, Optuna tuning, memorisation probes, blobbiness diagnostics,
-      and the trial tree-count task. It consumes this project's canonical
-      layout; nothing here imports it.
+- [x] Lives in the companion project `../plausibilitree-DL` (see its
+      README): the `plausdl/` package and `prepare.py` turn pipeline output
+      into per-plot feature/label file pairs (discovery, features,
+      normalization, subsampling; experiments under `experiments/`). It
+      consumes this project's canonical layout; nothing here imports it.
 
 ## 5. Orchestration
 
 - [x] **Pipeline runner** (`run_pipeline.py`): discovers `plot_*.csv` tables,
       runs all stages per plot as isolated subprocesses with shared
-      parameters, gates terrain/understory on flags, runs build_info then the
+      parameters, always runs terrain (flat plane without a DTM flag) and
+      gates understory on its flag, runs build_info then the
       cloud-retention stage retain_cloud.py last (item W33: only the last
       processed plot cloud is kept), cleans stale
       output dirs, supports `--limit`, `--stop-on-error`, `--dry-run`, failure

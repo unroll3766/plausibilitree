@@ -181,7 +181,8 @@ meant the stricter version.
 ## Point-to-element association
 
 Points carry no element membership, so each is assigned to its nearest
-skeleton element and inherits that element's trimmed flag. The assignment is
+skeleton element (the per-point trimmed dimension was withdrawn, W14/W15 —
+the surviving trimmed geometry is the record). The assignment is
 class-aware: stem points (semantic 1) only match trunk elements and foliage
 points only match branches, because that is how they were sampled. Letting
 foliage snap to a trunk element would delete canopy every time a stem was cut.

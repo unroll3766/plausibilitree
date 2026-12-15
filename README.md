@@ -43,10 +43,11 @@ plot:
 conda run -n ssf python fia_helper.py CA_TREE_SMALL.csv -o plots -r 15 --seed 42
 ```
 
-No FIA data? Write the `plot_<UID>.csv` yourself — the 6-column contract
-(TREE_UID, X, Y, DBH, HT, TREE_CODE) is in
-[README_fia_helper.md](README_fia_helper.md); the pipeline reads only those
-tables.
+No FIA data? Write the `plot_<UID>.csv` yourself — the contract is 6 required
+columns (TREE_UID, X, Y, DBH, HT, TREE_CODE; Z and LON/LAT/ELEV are optional
+extras, and the FIA helper writes Z) as documented in
+[README_fia_helper.md](README_fia_helper.md); the pipeline reads those
+tables (legacy SST parameter CSVs are still accepted as generation input).
 
 ### Step 2 — run the pipeline (one command)
 
@@ -61,7 +62,7 @@ switches and tuning knobs); the full reference is `run_pipeline.py --help`
 and [README_run_pipeline.md](README_run_pipeline.md). Terrain always runs
 (flat plane by default; `--generate-dtm`/`--dtm` for relief), `--understory`
 adds shrubs and grass. Normalization is out of scope: the DL side owns it.
-Training lives in the companion project `../SimpleSynthForest-DL`.
+Training lives in the companion project `../plausibilitree-DL`.
 
 By default the run writes **parquet dataset mode** (item W35): per-object
 sidecars go to each plot's `dataset/*.parquet` partition instead of many
@@ -105,7 +106,7 @@ FIA TREE csv ──fia_helper──▶ plots/plot_<UID>.csv       (module 1, opt
                      plots/plot_<UID>/  (canonical layout, see below)
                                    │
                      (deep learning: the companion project
-                      SimpleSynthForest-DL consumes this layout)
+                      plausibilitree-DL consumes this layout)
 ```
 
 ## The four modules
@@ -164,11 +165,11 @@ file roles — is defined once in [README_schema.md](README_schema.md)
 ### 4. Deep learning (companion project)
 
 Training, tuning and diagnostics live in the separate companion project
-**SimpleSynthForest-DL** (`../SimpleSynthForest-DL`): `ae_data.py` (cache
-building over this project's outputs), `ae_model.py` / `pointbert.py`
-(autoencoder + encoders), `train_ae.py`, `tune_ae.py`, `probe_ae.py`,
-`diagnose_ae.py`, and the trial tree-count task. It consumes this project's
-canonical layout; no synthesis code lives there.
+**plausibilitree-DL** (`../plausibilitree-DL`): its `plausdl/` package and
+`prepare.py` turn a `run_pipeline.py` output folder into per-plot
+feature/label file pairs any deep-learning framework can load (discovery,
+features, normalization, subsampling; experiments under `experiments/`).
+It consumes this project's canonical layout; no synthesis code lives there.
 
 ## Output layout
 
@@ -183,6 +184,12 @@ plots/
 │                                    plot_<UID>_report.json = placement
 │                                    parameters, incl. plot geometry)
 └── plot_<UID>/
+    ├── dataset/                    parquet mode (the default, item W35):
+    │                               per-object sidecars as rows —
+    │                               trees.parquet, elements.parquet,
+    │                               shrubs.parquet (json mode, --store json,
+    │                               keeps them as JSON files under
+    │                               individual_trees/ instead)
     ├── plot_placement/
     │   ├── las/                    the last processed plot cloud only
     │   │                           (understory > terrain > trimmed > raw;
@@ -193,12 +200,15 @@ plots/
     │   └── deep_learning/          plot-level stem_map / canopy_map
     │                               feature+label rasters (the only
     │                               deep_learning output, item W32)
-    ├── individual_trees/<TREE_UID>/
+    ├── individual_trees/<PLOT_UID>_<TREE_UID>/
     │   ├── las/                    per-tree cloud (extraction stage only)
-    │   └── textual/                generation + skeleton JSONs, info JSON,
-    │                               DTM crop
-    └── individual_shrubs/<SHRUB_UID>/   shrub info JSON (+ cloud if the
-                                        extraction stage ran); no maps
+    │   └── textual/                DTM crop; in json mode also the generation +
+    │                               skeleton + info JSONs (parquet mode keeps
+    │                               those in dataset/*.parquet)
+    └── individual_shrubs/<PLOT_UID>_shrub_<SHRUB_UID>/
+                                    shrub info JSON (json mode; parquet mode
+                                    keeps it in shrubs.parquet) + cloud if the
+                                    extraction stage ran; no maps
 ```
 
 The plot's `*_scene.json` links every artifact with relative paths, so a loader
@@ -229,7 +239,8 @@ switch remain readable without regeneration.
 | Tree skeleton viewer GUI | [README_skeleton_viewer.md](README_skeleton_viewer.md) |
 | Point-cloud schema + what each file contains | [README_schema.md](README_schema.md) |
 
-**Stage reference** (one page per module; every stage also has `--help`)
+**Stage reference** (one page per module; every CLI stage module also has
+`--help` — exception: `colorize_plot.py` takes just a cloud path, no flags)
 
 | Topic | File |
 |---|---|
@@ -252,7 +263,7 @@ switch remain readable without regeneration.
 | From-scratch rebuild checklist (for a reimplementation/port) | [CHECKLIST.md](CHECKLIST.md) |
 | Verification history | [VERIFICATION_LOG.md](VERIFICATION_LOG.md), [tests/CHECKLOG.md](tests/CHECKLOG.md) |
 
-**Deep learning (separate project)** — `../SimpleSynthForest-DL/README.md`
+**Deep learning (separate project)** — `../plausibilitree-DL/README.md`
 
 ## Requirements
 

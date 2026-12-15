@@ -28,25 +28,31 @@ This reproduces the documented hand-run sequence:
 ```
 fia_helper.py CA_TREE_SMALL.csv -o plots -r 15 --seed 42
   for each plots/plot_*.csv:
-    generate_trees.py  --seed 42 --points-per-metre 4096 --max-attempts 10
-    assemble_plot.py   --seed 42 --plot-radius 15
+    generate_trees.py  --seed 42 --points-per-metre 4096 --max-attempts 10 --store parquet
+    assemble_plot.py   --seed 42 --plot-radius 15 --store parquet
     stem_map.py        --stem-resolution 0.1 --stem-section 0.25
                        (opt-in: --stem-map)
     canopy_map.py      --chm-resolution 0.1 --source trimmed
                        (opt-in: --canopy-map)
     restructure.py
-    terrain.py          --generate-dtm ...       (optional; --dtm or --generate-dtm)
-    understory.py        ...                     (optional; requires terrain, --understory)
-    build_info.py        ...                     (always; plot + per-tree info JSONs)
+    terrain.py          --generate-dtm ...       (always runs; flat plane z=0
+                                                  without --dtm/--generate-dtm)
+    understory.py        ...                     (optional; --understory)
+    build_info.py        --store parquet        (always; plot + per-tree info JSONs)
     retain_cloud.py                              (always; keeps only the last
                                                   processed plot cloud, W33)
 ```
 
-Every default matches the first example (terrain/understory and the derived
-stages off by default), so the flags above are only needed to change them;
-`python run_pipeline.py plots` alone runs the CORE pipeline (plot clouds +
-sidecars, no maps) once `plots/` has been populated by
-`fia_helper.py`.
+Only generate_trees/assemble_plot/build_info take `--store` (default
+`json`, the debug layout); the sequence above passes `--store parquet` to
+reproduce the orchestrator's default run, and the other stages detect the
+mode from the plot directory (a `dataset/` partition or the scene's
+`"store"` field). The orchestrator defaults are `--radius 7.315` (the FIA subplot
+radius), `--seed 42`, `--points-per-metre 4096`, `--store parquet`,
+`--workers 1`; terrain always runs, and the maps, understory, extraction and
+`--fresh` are off by default. `python run_pipeline.py plots` alone runs the
+CORE pipeline (plot clouds + sidecars, no maps) once `plots/` has been
+populated by `fia_helper.py`.
 
 ## Store mode and parallelism (item W35)
 
@@ -89,15 +95,15 @@ Both are optional per-plot stages that slot in after `restructure`, before
 `build_info`. Full detail lives in README_terrain.md and
 README_understory.md; this is the `run_pipeline.py` surface.
 
-**Terrain** drapes the plot onto a DTM and adds ground points. Enable it with
-either `--dtm <file.asc>` (use a provided DTM) or `--generate-dtm` (synthesize
+**Terrain** drapes the plot onto a DTM and adds ground points. It ALWAYS
+runs: use `--dtm <file.asc>` (a provided DTM) or `--generate-dtm` (synthesize
 one per plot, auto-sized to that plot's footprint) — they're mutually
-exclusive. Omit both and the step is skipped entirely.
+exclusive — and omit both to drape onto a flat plane at z = 0 (the None
+topography, spec Section 3.3).
 
-**Understory** (grass + shrubs) is enabled with `--understory`, but it reads
-the draped terrain cloud, so it **requires terrain**: pass `--understory`
-without `--dtm`/`--generate-dtm` and the orchestrator prints a note and skips
-it rather than failing the run. Shrubs are discrete jittered-ellipsoid meshes
+**Understory** (grass + shrubs) is enabled with `--understory`; it reads the
+draped terrain cloud, which exists with or without a DTM (flat plane), so
+`--understory` works on its own. Shrubs are discrete jittered-ellipsoid meshes
 placed in the gaps between tree canopies (`--shrub-cover` of the eligible grid
 cells, sized by `--shrub-cell-size`/`--shrub-width-min`/`--shrub-width-max`);
 grass is a continuous point field thinned by `--grass-cover`,
@@ -122,7 +128,7 @@ FIA helper.
 Grouped by the stage they feed. Anything omitted uses the default in
 parentheses.
 
-- shared / assemble_plot geometry: `--radius (15)`, `--plot-shape (circle)`,
+- shared / assemble_plot geometry: `--radius (7.315)`, `--plot-shape (circle)`,
   `--length`, `--width` (rectangle only), `--seed (42)`,
   `--limit` (first N plot tables found in plotdir)
 - generate_trees: `--points-per-metre (4096)`, `--max-attempts (10)`
@@ -136,9 +142,10 @@ parentheses.
   `--dtm PATH` (provided DTM .asc), `--generate-dtm` (synthesize one per plot;
   mutually exclusive with `--dtm`), `--dtm-resolution (0.25)`,
   `--gen-bumpiness (0.5)`, `--gen-relief (10.0)`, `--ground-density (1.0)`,
-  `--ground-noise (0.0)`, `--terrain-source (trimmed)`
-- understory / grass + shrubs (optional; `--understory` flag, requires
-  terrain): `--shrub-cover (0.15)`, `--shrub-cell-size (2.0)`,
+  `--ground-noise (0.0)`, `--source (trimmed)`
+- understory / grass + shrubs (optional; `--understory` flag — it drapes onto
+  the terrain cloud, which always exists, flat plane if no DTM was given):
+  `--shrub-cover (0.15)`, `--shrub-cell-size (2.0)`,
   `--shrub-width-min (0.8)`, `--shrub-width-max (1.6)`, `--grass-cover (0.6)`,
   `--grass-candidate-density (200.0)`, `--canopy-attenuation (0.3)`
 - build_info (always runs, last):
@@ -150,15 +157,16 @@ parentheses.
   of that plot, and moves to the next. The run ends with a summary
   (`N ok, M failed`) and exits non-zero (3) if any plot failed, so a batch of
   hundreds isn't lost to one bad plot.
-- **`--stop-on-error`** aborts the whole batch on the first stage failure
-  (exit 2).
+- **`--stop-on-error`** ends that plot's stage chain on the first failure
+  (the remaining plots still run). The run exits 3 if any plot failed,
+  0 otherwise — there is no exit 2.
 - **`--dry-run`** prints every command without running the stages. Stale
   `plot_*/` stage directories from a previous orchestrator run are still
   cleared unless `--dry-run` is also given.
 - **`--limit N`** processes only the first N plot tables found in `plotdir`.
-- **`--understory` without `--dtm`/`--generate-dtm`** doesn't fail the run —
-  it prints a note (`--understory requires terrain...; skipping understory.`)
-  and proceeds without the understory stage.
+- **`--understory` without `--dtm`/`--generate-dtm`** still runs: the terrain
+  stage produces the flat-plane cloud (z = 0) and the understory is draped
+  onto it.
 
 ## Notes
 

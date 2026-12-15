@@ -63,7 +63,7 @@ Heights (either source) are read by bilinear interpolation at each point's x,y.
    is dropped rigidly — geometry is unchanged, only its base lands on the
    terrain (every tree's lowest point ends at height-above-ground ≈ 0).
 3. **Sample ground**: `--density` points per DTM cell across the plot's x-y
-   bounding box, `z = DTM(x,y) + noise`, `semantic_code` 6 (ground),
+   bounding box, `z = DTM(x,y) + noise`, `semantic_code` 0 (ground),
    `classification` 2. `--noise` is the ± half-range of uniform vertical noise
    (m). Ground HAG is just that noise (±`noise`).
 4. **Classify by height above ground** (LAS spec): ≤ 0.5 m → 3 (low veg),
@@ -83,12 +83,12 @@ file includes overlapping neighbour canopy and the ground patch beneath it.
 
 ## Two orthogonal labels
 
-`--source` defaults to the furthest-processed cloud present; `trimmed`/`raw`
-also work. The terrain cloud uses the canonical schema (README_schema), and its
+`--source` defaults to `trimmed` (the furthest stage every plot has); `raw`
+also works. The terrain cloud uses the canonical schema (README_schema), and its
 two class axes stay **orthogonal**:
 
 - **`semantic_code`** — object identity, preserved unchanged from the source for
-  tree points (1 trunk, 2 branch, 3 foliage) and set to **6 (ground)** for the
+  tree points (1 trunk, 2 branch, 3 foliage) and set to **0 (ground)** for the
   new ground points.
 - **`classification`** — the LAS height-above-ground band (2 ground, 3/4/5 low/
   med/high veg), independent of identity: a foliage point (semantic 3) is class
@@ -108,13 +108,13 @@ The terrain stage always runs (per plot, after restructure); `--dtm` /
 --gen-relief M         generated DTM vertical relief, m (default 10)
 --ground-density N     ground points per DTM cell (default 1)
 --ground-noise M       vertical noise half-range, m (default 0)
---terrain-source S     raw|trimmed (default trimmed)
+--source S             raw|trimmed (default trimmed)
 ```
 
-Terrain slots between restructure and understory: it is skipped when
-`--dtm`/`--generate-dtm` is absent, and errors cleanly (per plot, so one
-uncovered plot is skipped rather than sinking the batch) when the DTM is too
-small.
+Terrain slots between restructure and understory and ALWAYS runs: with
+neither `--dtm` nor `--generate-dtm` it drapes onto the flat plane (z = 0),
+and errors cleanly (per plot, so one uncovered plot is skipped rather than
+sinking the batch) when the DTM is too small.
 
 ## Georeferenced DTM GeoTIFF (W5)
 

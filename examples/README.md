@@ -1,7 +1,7 @@
 # Examples
 
 `plot_demo` is a small, fully-processed demo plot (committed to the repo) so
-you can explore the pipeline's outputs — or the [scene editor](README_scene_editor.md)
+you can explore the pipeline's outputs — or the [scene editor](../README_scene_editor.md)
 — without generating anything first:
 
 ```

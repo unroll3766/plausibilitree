@@ -73,9 +73,10 @@ ground patch, not just the tree.
 
 ## In the pipeline
 
-`run_pipeline.py --understory` enables it (requires terrain via `--dtm` or
-`--generate-dtm`; otherwise it's skipped with a note). Runs per plot after
-terrain, as the final cloud-writing stage. The normalization stage is retired
+`run_pipeline.py --understory` enables it. It runs per plot after terrain,
+as the final cloud-writing stage — the terrain cloud always exists (flat
+plane z = 0 without `--dtm`/`--generate-dtm`), so no DTM flag is needed. The
+normalization stage is retired
 (2026-11 review): the DL side owns it. Knobs: `--shrub-cover`,
 `--shrub-cell-size`, `--grass-cover`, `--grass-candidate-density`,
 `--canopy-attenuation`.

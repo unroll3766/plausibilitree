@@ -21,6 +21,14 @@ conda run -n ssf python skeleton_viewer.py plots/plot_11519        # parquet-mod
 conda run -n ssf python skeleton_viewer.py plots/plot_11519 --export-json out/   # re-materialize JSON sidecars
 ```
 
+Each tree is exposed as a `dataset://<plot_dir>/<tree_uid>/<stage>`
+pseudo-path (e.g. `dataset://plots/plot_11519/001/trimmed`); the viewer also
+accepts such a pseudo-path directly as its input — including with `--render`:
+
+```
+conda run -n ssf python skeleton_viewer.py "dataset://plots/plot_11519/001/trimmed" --render t.png
+```
+
 ## Toggles
 
 - **Radius (cylinders)** — on (default): every skeleton segment is drawn as a
