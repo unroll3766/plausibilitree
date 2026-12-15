@@ -148,6 +148,14 @@ def extract_plot(plot_dir, plot_uid, source="understory", surroundings=0.0,
                 print(f"      shrub {uid}: {int(m.sum())} points")
 
     if written:
+        import dataset_store
+        if dataset_store.is_parquet_mode(plot_dir):
+            # keep the partition self-contained: each extracted cloud's
+            # relative path goes into the dataset row too (spec Section 8.2)
+            for uid, rel in new_links["trees"].items():
+                dataset_store.set_tree_cloud(plot_dir, uid, rel)
+            for uid, rel in new_links["shrubs"].items():
+                dataset_store.set_shrub_cloud(plot_dir, uid, rel)
         _update_scene(plot_dir, plot_uid, resolved, new_links)
     if verbose:
         print(f"  {plot_uid}: extracted {written} object cloud(s) "
