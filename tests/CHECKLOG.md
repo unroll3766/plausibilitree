@@ -417,3 +417,16 @@ Re-entries only when behavior changes. Long-form narrative lives in
   regenerated (only the note + "store": "json" changed; timestamp/LAS churn
   reverted). All md links resolve (scripted check); check.py clean; run_all.py
   exit 0, 508 PASS 0 FAIL.
+- 2026-12-14 — dead-code cleanup from the 2026-12-14 review: (1) removed
+  las.read_points_las (never called) and dropped it plus the also-unused
+  export_points_las from the import lines of assemble_plot/canopy_map/
+  restructure/stem_map/terrain/understory (export_points_las stays —
+  generate_example_tree.py uses it); (2) wired dataset_store.set_tree_cloud/
+  set_shrub_cloud from extract_trees in parquet mode, so tree_las_rel /
+  shrub_las_rel are populated with the collection-root-relative cloud path
+  (spec §8.2) — verified against the json-mode scene links; (3) deleted
+  unreferenced helpers tree_list.save_plot, layout.tree_keys/plot_keys,
+  fia_helper.plot_bbox (+ its README_fia_helper API-list entry),
+  stem_map._tree_uid (+ now-unused tree_list import), and the unused _Fig
+  import in the review suite. 3 new section-K probes. check.py clean;
+  run_all.py exit 0, 511 PASS 0 FAIL.

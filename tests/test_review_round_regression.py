@@ -1030,7 +1030,6 @@ def check_skeleton_viewer(keep: bool = False):
         # GUI import-path regression: Figure lives in matplotlib.figure, not
         # the top-level package (run_gui must not ImportError at launch)
         import inspect
-        from matplotlib.figure import Figure as _Fig  # noqa: F401
         gui_src = inspect.getsource(sv.run_gui)
         check("GUI imports Figure from matplotlib.figure (not top-level)",
               "from matplotlib.figure import Figure" in gui_src
@@ -1316,6 +1315,7 @@ def check_w35_dataset(keep: bool = False):
     import tempfile
 
     import dataset_store
+    import layout
 
     repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     tmp = tempfile.mkdtemp(prefix="w35_")
@@ -1379,7 +1379,8 @@ def check_w35_dataset(keep: bool = False):
             r = subprocess.run(
                 [sys.executable, os.path.join(repo, "run_pipeline.py"), d,
                  "--radius", "15", "--seed", "42", "--points-per-metre", "64",
-                 "--generate-dtm", "--canopy-map", "--store", mode],
+                 "--generate-dtm", "--canopy-map", "--understory",
+                 "--extract-trees", "--store", mode],
                 capture_output=True, text=True)
             check(f"mini pipeline run ({mode} mode) exits 0",
                   r.returncode == 0, (r.stderr or "")[-300:])
@@ -1457,10 +1458,32 @@ def check_w35_dataset(keep: bool = False):
         check("parquet vs json: tree DTM crop count matches",
               n_dtm_p == n_dtm_j, f"{n_dtm_p} vs {n_dtm_j}")
 
+        # 2026-12-14 review follow-up: extraction records each per-object
+        # cloud's relative path in the parquet rows too (spec Section 8.2),
+        # not only in the scene JSON
+        ep2 = dataset_store.read_trees(pp)
+        check("parquet mode: tree_las_rel populated, files exist",
+              ep2["tree_las_rel"].notna().all()
+              and all(os.path.isfile(os.path.join(os.path.dirname(pp), str(r)))
+                      for r in ep2["tree_las_rel"]))
+        es2 = dataset_store.read_shrubs(pp)
+        check("parquet mode: shrub_las_rel populated, files exist",
+              len(es2) > 0 and es2["shrub_las_rel"].notna().all()
+              and all(os.path.isfile(os.path.join(os.path.dirname(pp), str(r)))
+                      for r in es2["shrub_las_rel"]))
+        stage_p, _ = layout.resolve_cloud_stage(pp, "plot_demo")
+        stage_j, _ = layout.resolve_cloud_stage(jp, "plot_demo")
+        json_links = {str(u): v.get(f"{stage_j}_las")
+                      for u, v in scene_j["trees"].items()}
+        check("parquet vs json: tree_las_rel matches the json scene links",
+              stage_p == stage_j
+              and {str(u): str(r) for u, r in zip(ep2["tree_uid"],
+                                                 ep2["tree_las_rel"])}
+              == {u: l for u, l in json_links.items() if l})
+
         # 2026-12-14 review: atomic writes — tables/marker/scene land via
         # temp + os.replace (no .tmp left behind), and a corrupt scene JSON
         # raises in build_info._scene instead of reading back as {}
-        import layout
         aj = os.path.join(tmp, "atomic.json")
         layout.write_json_atomic(aj, {"a": 1})
         check("write_json_atomic: parseable output, no temp file left",
