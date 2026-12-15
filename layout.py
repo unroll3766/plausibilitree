@@ -264,11 +264,3 @@ def tree_rel(plot_dir: str, plot_uid: str, tree_uid: str, key: str) -> str:
 def plot_rel(plot_dir: str, plot_uid: str, key: str) -> str:
     return _rel(plot_dir, plot_path(plot_dir, plot_uid, key, create=False),
                 plot_uid)
-
-
-def tree_keys():
-    return list(_TREE)
-
-
-def plot_keys():
-    return list(_PLOT)

@@ -237,18 +237,6 @@ def plot_area_m2(shape="circle", *, radius_m=7.315, length_m=None, width_m=None,
     return float(np.pi * radius_m ** 2)
 
 
-def plot_bbox(shape="circle", *, radius_m=7.315, length_m=None, width_m=None,
-             side_m=None):
-    """Axis-aligned bounding box (x_min, x_max, y_min, y_max), origin-centred."""
-    if shape == "square":
-        h = float(side_m) / 2.0
-        return (-h, h, -h, h)
-    if shape == "rectangle":
-        hx, hy = float(length_m) / 2.0, float(width_m) / 2.0
-        return (-hx, hx, -hy, hy)
-    return (-radius_m, radius_m, -radius_m, radius_m)
-
-
 def _shape_attrs(shape, radius_m, length_m, width_m, side_m=None):
     """Normalised shape descriptor stored on df.attrs and passed downstream."""
     if shape == "square":

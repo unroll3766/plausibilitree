@@ -65,25 +65,6 @@ CSV_TREE_COLUMNS = ["TREE_UID", "X", "Y", "Z", "DBH", "HT", "TREE_CODE",
                     "LON", "LAT", "ELEV"]
 
 
-# ---------------------------------------------------------------------------
-# Canonical JSON
-# ---------------------------------------------------------------------------
-
-def save_plot(plot: dict, path: str) -> str:
-    """Write one canonical tree-list JSON. `plot["trees"]` may be a DataFrame
-    or a list of dicts. Returns the path written."""
-    if hasattr(plot.get("trees"), "to_dict"):
-        records = plot["trees"].to_dict(orient="records")
-    else:
-        records = list(plot.get("trees", []))
-    obj = {k: v for k, v in plot.items() if k != "trees"}
-    obj["trees"] = [{k: v for k, v in t.items() if v is not None or k in
-                     REQUIRED_TREE_ATTRS} for t in records]
-    with open(path, "w") as fh:
-        json.dump(obj, fh, indent=2)
-    return path
-
-
 def validate_plot(plot: dict) -> None:
     """Raise ValueError if the tree list violates the Section 8.1 contract."""
     trees = plot.get("trees")

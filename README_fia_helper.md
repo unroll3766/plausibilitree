@@ -95,7 +95,7 @@ plots are normal: raise `--min-distance`'s negative range, `--max-tries`,
 `--plot-shape rectangle`/`square`, since the plot area/placement geometry for
 those instead comes from `--length`/`--width` or `--side`. Likewise
 `--length`/`--width`/`--side` are rejected with `--plot-shape circle`.
-Programmatically, `plot_area_m2`/`plot_bbox`/`preprocess_fia`/`place_trees`/
+Programmatically, `plot_area_m2`/`preprocess_fia`/`place_trees`/
 `fia_to_sst_plot` all take a `plot_side_m` argument alongside the existing
 `plot_radius_m`/`plot_length_m`/`plot_width_m` for the `square` case.
 
