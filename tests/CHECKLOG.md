@@ -399,3 +399,21 @@ Re-entries only when behavior changes. Long-form narrative lives in
   review-suite sections J/K (OverflowError x4, parquet scene/staged/DTM x5,
   atomic/corrupt x3, X/Y/Z x4). check.py clean; run_all.py exit 0, 508 PASS
   0 FAIL.
+- 2026-12-14 — docs pass over the 2026-12-14 review findings (doc-first:
+  Plausibilitree.md edited first): spec §11 register semantic-code bullet now
+  0/1/2/3/8/9 (W14), §8.2 trees.parquet lists raw_header_json/trimmed_header_json,
+  §9 drops retired MAX_DENSITY and the stale "until W16" phrasing, §8.1 moves Z
+  to optional (carried through to output; placement is 2D). README_run_pipeline:
+  --radius default 7.315, terrain always runs (flat plane without DTM flags),
+  understory runs without a DTM, --stop-on-error ends only that plot's chain
+  (exit 3 on any failure, no exit 2), hand-run sequence carries --store.
+  README.md: real per-object dir names, dataset/ dir, 6-required+optional-Z
+  contract, companion project is ../plausibilitree-DL, stage-reference --help
+  caveat for colorize_plot. README_terrain: semantic 0 (ground), --source
+  default trimmed, terrain-always-runs. README_assembly: trimmed-flag clause
+  removed (W14/W15). README_skeleton_viewer: dataset:// pseudo-paths incl.
+  with --render (help text fixed in skeleton_viewer.py). examples/README link
+  fixed. terrain.py semantic_note now says 0 ground and the demo scene was
+  regenerated (only the note + "store": "json" changed; timestamp/LAS churn
+  reverted). All md links resolve (scripted check); check.py clean; run_all.py
+  exit 0, 508 PASS 0 FAIL.
