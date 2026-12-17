@@ -38,7 +38,7 @@ import numpy as np
 
 import fia_helper
 from generator_module import GeneratorModule, TreeModel, register
-from treesim import gen_simtree
+from treesim import gen_simtree, seeded_stream
 
 # legacy plot-table column -> treesim model_params key
 _RANGE_PARAMS = {
@@ -384,13 +384,14 @@ class SSTGenerator(GeneratorModule):
 
         # treesim draws from numpy's global generator: bridge the core's
         # rng into it with one deterministic draw (all shape entropy
-        # derives from the core-provided rng; spec reproducibility holds)
-        np.random.seed(int(rng.integers(0, 2 ** 31 - 1)))
-
-        points, skeleton = gen_simtree(
-            Np=np_target, stem_frac_lambda=stem_frac,
-            model_params=model_params, tx=0.0, ty=0.0,
-            return_skeleton=True)
+        # derives from the core-provided rng; spec reproducibility holds).
+        # seeded_stream also serialises the build and restores the global
+        # RNG state afterwards (treesim is not thread-safe).
+        with seeded_stream(int(rng.integers(0, 2 ** 31 - 1))):
+            points, skeleton = gen_simtree(
+                Np=np_target, stem_frac_lambda=stem_frac,
+                model_params=model_params, tx=0.0, ty=0.0,
+                return_skeleton=True)
 
         if not np.all(np.isfinite(points[:, :3])):
             raise ValueError("simulator produced non-finite coordinates")

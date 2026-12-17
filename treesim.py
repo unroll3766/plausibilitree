@@ -5,10 +5,35 @@ Author: Mitch Bryson
 Requires NumPy and Trimesh
 """
 
+import contextlib
 import os, sys
+import threading
 from math import cos, pi, sin, sqrt, pow
 import trimesh
 import numpy as np
+
+_stream_lock = threading.Lock()
+
+
+@contextlib.contextmanager
+def seeded_stream(seed):
+    """Seed numpy's global stream for one tree build, then restore it.
+
+    treesim's geometry code draws from ``np.random``'s global generator, so
+    a build must run with that global seeded. This context makes the bridge
+    explicit and safe: it holds a process-wide lock (treesim is not
+    thread-safe) and restores the previous global RNG state on exit, so a
+    host process never sees leaked state and concurrent builds cannot
+    corrupt each other. The draw stream is identical to a bare
+    ``np.random.seed(seed)`` -- no extra draws are consumed.
+    """
+    with _stream_lock:
+        prev = np.random.get_state()
+        try:
+            np.random.seed(int(seed))
+            yield
+        finally:
+            np.random.set_state(prev)
 
 
 def _seed_trimesh_sampling():

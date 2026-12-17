@@ -70,7 +70,7 @@ matplotlib.use("TkAgg")
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
 
-from treesim import gen_simtree
+from treesim import gen_simtree, seeded_stream
 
 import trimesh
 
@@ -437,9 +437,9 @@ def generate_samples(row, n, *, seed=0, points=8192,
             rng = np.random.default_rng(tree_seed + attempt * 104729 + 1)
             p, info = sample_tree_params(row, rng, sample_ht, sample_dbh)
             try:
-                np.random.seed(tree_seed + attempt * 104729)
-                pts, skel = gen_simtree(Np=points, stem_frac_lambda=stem_frac,
-                                       model_params=p, return_skeleton=True)
+                with seeded_stream(tree_seed + attempt * 104729):
+                    pts, skel = gen_simtree(Np=points, stem_frac_lambda=stem_frac,
+                                           model_params=p, return_skeleton=True)
                 if len(pts) < 4 or not np.all(np.isfinite(pts[:, :3])):
                     raise ValueError("degenerate cloud")
                 samples.append((pts, info, point_classes(pts, skel)))
