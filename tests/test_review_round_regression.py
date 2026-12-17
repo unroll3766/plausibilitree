@@ -1239,6 +1239,80 @@ def check_w20_derive(keep: bool = False):
                       "without OverflowError", False, "OverflowError escaped")
         check("generator _spcd_mapped('inf') returns None",
               gen._spcd_mapped("inf") is None)
+
+        # 2026-12-14 review: the treesim global-RNG bridge is scoped —
+        # build() must leave numpy's global RNG state untouched
+        st0 = np.random.get_state()
+        gen.build(np.random.default_rng(7), 0.4, 25.0, "HW",
+                  dict(gen.entry_for("HW", 0.4, 25.0)))
+        st1 = np.random.get_state()
+        check("tree build restores numpy global RNG state (no leak)",
+              st0[0] == st1[0] and bool((st0[1] == st1[1]).all())
+              and st0[2:] == st1[2:])
+
+        # 2026-12-14 review: validation + CLI guards (no raw tracebacks,
+        # no assert-based checks, no unseeded RNG fallbacks)
+        import assemble_plot
+        import vegetation
+        import subprocess
+        for bad_step in (0, 25):
+            try:
+                assemble_plot.assemble_plot(legacy, rotation_step=bad_step)
+                check(f"rotation_step={bad_step} rejected with ValueError",
+                      False)
+            except ValueError:
+                check(f"rotation_step={bad_step} rejected with ValueError "
+                      "(not assert/ZeroDivisionError)", True)
+            except ZeroDivisionError:
+                check(f"rotation_step={bad_step} rejected with ValueError",
+                      False, "ZeroDivisionError escaped")
+        try:
+            assemble_plot.resolve_collisions([], rng=None)
+            check("resolve_collisions without rng raises ValueError", False)
+        except ValueError:
+            check("resolve_collisions without rng raises ValueError", True)
+        try:
+            vegetation.gen_shrub_ellipsoid_mesh(1.0, 1.0, rng=None)
+            check("shrub mesh without rng raises ValueError", False)
+        except ValueError:
+            check("shrub mesh without rng raises ValueError", True)
+
+        r = subprocess.run([sys.executable,
+                            os.path.join(repo, "run_pipeline.py"),
+                            "/nonexistent_dir_xyz"], capture_output=True,
+                           text=True)
+        check("run_pipeline on missing dir: clean error, no traceback",
+              r.returncode == 1 and "Traceback" not in r.stderr
+              and "run_pipeline.py:" in r.stderr, r.stderr[-160:])
+        r = subprocess.run([sys.executable,
+                            os.path.join(repo, "generate_trees.py"),
+                            "/nonexistent.json"], capture_output=True, text=True)
+        check("generate_trees on missing file: clean error, no traceback",
+              r.returncode == 1 and "Traceback" not in r.stderr,
+              r.stderr[-160:])
+        r = subprocess.run([sys.executable,
+                            os.path.join(repo, "colorize_plot.py"), "--help"],
+                           capture_output=True, text=True)
+        check("colorize_plot --help prints usage, no traceback",
+              "usage:" in (r.stderr + r.stdout)
+              and "Traceback" not in r.stderr)
+
+        # run_pipeline refuses a plotdir another run holds (W35 race guard)
+        import fcntl
+        lockdir = os.path.join(tmp, "locked")
+        os.makedirs(lockdir)
+        lf = open(os.path.join(lockdir, ".pipeline.lock"), "w")
+        fcntl.flock(lf, fcntl.LOCK_EX)
+        try:
+            r = subprocess.run([sys.executable,
+                                os.path.join(repo, "run_pipeline.py"), lockdir],
+                               capture_output=True, text=True)
+            check("run_pipeline on a locked plotdir exits 1 with a clear "
+                  "message",
+                  r.returncode == 1 and "another run holds" in r.stderr
+                  and "Traceback" not in r.stderr, r.stderr[-160:])
+        finally:
+            lf.close()
         num = os.path.join(tmp, "plot_num.csv")
         with open(num, "w") as fh:
             fh.write("TREE_UID,X,Y,DBH,HT,TREE_CODE\n"

@@ -430,3 +430,21 @@ Re-entries only when behavior changes. Long-form narrative lives in
   stem_map._tree_uid (+ now-unused tree_list import), and the unused _Fig
   import in the review suite. 3 new section-K probes. check.py clean;
   run_all.py exit 0, 511 PASS 0 FAIL.
+- 2026-12-14 — remaining 2026-12-14 review items: (1) treesim global-RNG
+  bridge scoped via new treesim.seeded_stream(seed) context (lock + save/
+  restore of numpy global state) used by sst_generator.build and the
+  param_editor preview — generate_trees output verified byte-identical to
+  pre-change baseline (diff -r, excl. generation.json), and build() leaves
+  the global RNG state untouched; the import-time trimesh patch stays
+  (tests rely on it). (2) all 13 CLI mains now exit 1 with
+  "module.py: ErrorType: msg" instead of a traceback on bad input
+  (OSError/ValueError/KeyError); colorize_plot.py also handles -h/--help.
+  (3) --rotation-step validated with ValueError (was assert; 0 gave
+  ZeroDivisionError). (4) dead RNG fallbacks now raise: vegetation shrub
+  mesh and assemble_plot.resolve_collisions require a seeded rng; fia_helper
+  --seed defaults to 42 (recorded in the report; two seedless runs now
+  byte-identical). (5) run_pipeline takes a per-plotdir flock
+  (.pipeline.lock) so concurrent runs refuse instead of racing the parquet
+  tables. (6) .gitignore covers example001.las/.ply and .pipeline.lock;
+  README notes same-seed regen differs only in wall-clock metadata. 9 new
+  probes in section J. check.py clean; run_all.py exit 0, 520 PASS 0 FAIL.
