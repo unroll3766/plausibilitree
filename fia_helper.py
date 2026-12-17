@@ -850,7 +850,10 @@ if __name__ == "__main__":
                          "per tree; plot geometry lives in the report JSON) "
                          "or the alternate canonical JSON; sst-csv emits the "
                          "legacy SST parameter table")
-    ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--seed", type=int, default=42,
+                    help="RNG seed for placement tie-breaks (default 42; "
+                         "recorded in each plot's report JSON so runs are "
+                         "reproducible, spec principle 6)")
     ap.add_argument("--limit", type=int, default=None, help="max plots to write")
     args = ap.parse_args()
 
@@ -881,7 +884,10 @@ if __name__ == "__main__":
             if args.length is not None or args.width is not None:
                 ap.error("--length/--width are not allowed with --plot-shape square")
 
-    df = pd.read_csv(args.csv, low_memory=False)
+    try:
+        df = pd.read_csv(args.csv, low_memory=False)
+    except (OSError, pd.errors.ParserError, pd.errors.EmptyDataError) as e:
+        ap.exit(1, f"fia_helper.py: cannot read {args.csv}: {e}\n")
     os.makedirs(args.outdir, exist_ok=True)
     import json
     for i, (pid, sub) in enumerate(split_plots(df, args.plot_col)):

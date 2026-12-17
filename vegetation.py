@@ -49,7 +49,9 @@ def gen_shrub_ellipsoid_mesh(height, width, jitter_frac=0.4, subdivisions=2,
     on z in [0, height] with its base at z=0 (caller drapes it onto the DTM).
     """
     import trimesh
-    rng = rng or np.random.default_rng()
+    if rng is None:
+        raise ValueError("gen_shrub_ellipsoid_mesh requires a seeded rng "
+                         "(spec principle 6: no unseeded draws)")
     ico = trimesh.creation.icosphere(subdivisions=subdivisions, radius=1.0)
     v = np.asarray(ico.vertices, dtype=float).copy()
 
