@@ -424,7 +424,9 @@ def resolve_collisions(trees: list[TreeSkeleton], tolerance: float = 0.0,
     still-live element of that tree is tested against every still-live element
     of every other tree.
     """
-    rng = rng or np.random.default_rng(0)
+    if rng is None:
+        raise ValueError("resolve_collisions requires a seeded rng "
+                         "(spec principle 6: no unseeded draws)")
     order = sorted(range(len(trees)), key=lambda k: trees[k].tree_uid)
     boxes = [t.aabb() for t in trees]
 
@@ -653,9 +655,12 @@ def assemble_plot(table_path: str, plot_dir: str | None = None,
     Accepts a canonical tree-list JSON or a legacy SST parameter CSV.
     Rotations are quantized: each draw is a multiple of `rotation_step`
     degrees from [0, 360)."""
+    if not rotation_step > 0:
+        raise ValueError(f"rotation_step must be positive, got {rotation_step}")
     n_orientations = int(round(360.0 / rotation_step))
-    assert abs(n_orientations * rotation_step - 360.0) < 1e-9, \
-        f"rotation_step {rotation_step} does not divide 360 evenly"
+    if abs(n_orientations * rotation_step - 360.0) > 1e-9:
+        raise ValueError(f"rotation_step {rotation_step} does not divide "
+                         "360 evenly")
     plot_uid = os.path.splitext(os.path.basename(table_path))[0]
     if plot_dir is None:
         plot_dir = os.path.join(os.path.dirname(os.path.abspath(table_path)), plot_uid)
@@ -937,4 +942,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, ValueError, KeyError) as e:
+        raise SystemExit(f"{os.path.basename(__file__)}: {type(e).__name__}: {e}")

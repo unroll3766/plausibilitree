@@ -805,4 +805,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, ValueError, KeyError) as e:
+        raise SystemExit(f"{os.path.basename(__file__)}: {type(e).__name__}: {e}")

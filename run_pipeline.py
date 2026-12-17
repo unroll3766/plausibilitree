@@ -489,6 +489,18 @@ def main():
                          "(default: completed plots are kept for resume)")
     args = ap.parse_args()
 
+    # One run at a time per plotdir: the parquet tables and scene JSON are
+    # read-modify-write, so two concurrent runs on the same plotdir would
+    # race (W35). The lock file stays open for the process lifetime.
+    import fcntl
+    lock_path = os.path.join(os.path.abspath(args.plotdir), ".pipeline.lock")
+    lock_fh = open(lock_path, "w")          # noqa: SIM115 - held until exit
+    try:
+        fcntl.flock(lock_fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        ap.exit(1, f"run_pipeline.py: another run holds {lock_path}; "
+                   "refusing to race it on the same plotdir\n")
+
     if args.dtm and args.generate_dtm:
         print("warning: both --dtm and --generate-dtm given; using the "
               "provided DTM (filepath wins, generation ignored) per the "
@@ -531,4 +543,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, ValueError, KeyError) as e:
+        raise SystemExit(f"{os.path.basename(__file__)}: {type(e).__name__}: {e}")

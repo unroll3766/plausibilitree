@@ -9,6 +9,7 @@
 Usage: python colorize_plot.py <in.las> [out.las]
 Keeps only xyz + RGB.
 """
+import os
 import sys
 import numpy as np
 import laspy
@@ -40,8 +41,10 @@ def _palette(ids, rng):
 
 
 def main():
-    if len(sys.argv) < 2:
-        sys.exit("usage: python colorize_plot.py <in.las> [out.las]")
+    if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
+        sys.exit("usage: python colorize_plot.py <in.las> [out.las]\n"
+                 "colorizes a canonical cloud by semantic code / object id; "
+                 "writes <in>_rgb.las unless out.las is given")
     src = sys.argv[1]
     dst = sys.argv[2] if len(sys.argv) > 2 else src.rsplit(".", 1)[0] + "_rgb.las"
     rng = np.random.default_rng(0)
@@ -73,4 +76,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, ValueError, KeyError) as e:
+        raise SystemExit(f"{os.path.basename(__file__)}: {type(e).__name__}: {e}")
