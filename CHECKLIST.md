@@ -137,6 +137,15 @@ rebuild or port. Read [README.md](README.md) first for the overall workflow.
       learning is out of scope and the normalization step happens on
       the DL side. `normalize.py` and every normalized path key are
       gone.
+- [x] **HELIOS++ scan simulation** (opt-in, `helios_scan.py`, item W8):
+      voxelized-cloud path — source plot cloud exported to ASCII xyz,
+      voxelized by HELIOS's xyzloader, one static tripod leg at the plot
+      centre with a scanner/platform referenced by asset id; seed passed
+      to HELIOS with `-j 1` pinned (multi-threaded pulse computation is
+      not deterministic in v2.2.2); outputs under
+      `plot_placement/helios/` + a `helios` block in the scene JSON;
+      export-only mode when no HELIOS binary is found. The objloader
+      polygon-mesh pathway stays with W9.
 
 ## 4. Deep learning (separate companion project)
 
@@ -152,8 +161,10 @@ rebuild or port. Read [README.md](README.md) first for the overall workflow.
       runs all stages per plot as isolated subprocesses with shared
       parameters, always runs terrain (flat plane without a DTM flag) and
       gates understory on its flag, runs build_info then the
-      cloud-retention stage retain_cloud.py last (item W33: only the last
-      processed plot cloud is kept), cleans stale
+      cloud-retention stage retain_cloud.py last of the core chain (item
+      W33: only the last processed plot cloud is kept), optionally runs the
+      HELIOS++ stage helios_scan.py after retention (--helios, item W8),
+      cleans stale
       output dirs, supports `--limit`, `--stop-on-error`, `--dry-run`, failure
       logging with meaningful exit codes.
 

@@ -156,6 +156,8 @@ file roles — is defined once in [README_schema.md](README_schema.md)
 
 - Raster labels: `stem_map.py` ([README_stem_map.md](README_stem_map.md)),
   `canopy_map.py` ([README_canopy_map.md](README_canopy_map.md))
+- HELIOS++ scan simulation (needs a local HELIOS++ install, else
+  export-only): `helios_scan.py` ([README_helios.md](README_helios.md))
 - Info JSONs (counts, volumes, neighbourhoods): `build_info.py`
   ([README_build_info.md](README_build_info.md))
 - Interactive environment editing: `scene_editor.py` — tune terrain, shrubs
@@ -252,6 +254,7 @@ switch remain readable without regeneration.
 | Scene assembly + trimming | [README_assembly.md](README_assembly.md) |
 | Stem map | [README_stem_map.md](README_stem_map.md) |
 | Canopy map | [README_canopy_map.md](README_canopy_map.md) |
+| HELIOS++ scan simulation | [README_helios.md](README_helios.md) |
 | Canonical layout move | [README_restructure.md](README_restructure.md) |
 | Terrain / DTM | [README_terrain.md](README_terrain.md) |
 | Understory + shrub outputs | [README_understory.md](README_understory.md), [README_shrub_outputs.md](README_shrub_outputs.md) |

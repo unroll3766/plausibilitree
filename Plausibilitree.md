@@ -290,10 +290,33 @@ Each is a separate stage over the core outputs, never part of the core run.
   overlap; a tree whose foliage cannot form a hull contributes its point
   cells only, so a thin canopy never vanishes. Like the stem map, its
   `--source` falls back along understory > terrain > trimmed > raw (W33).
-- **HELIOS++ scan simulation** — **[planned]**. Re-simulate acquisition with
-  HELIOS++: input a voxelized point cloud or the polygon meshes of
-  Section 5 item below, plus scanner parameters; output a .laz with
-  realistic scan effects.
+- **HELIOS++ scan simulation** — **[implemented as an opt-in stage
+  (`--helios`), voxelized-cloud path (item W8)]**. `helios_scan.py`
+  re-simulates acquisition with a local HELIOS++ install: the source plot
+  cloud (`--source` resolves understory > terrain > trimmed > raw like the
+  map stages, item W33) is exported to ASCII xyz, voxelized by HELIOS's
+  `xyzloader` (`--voxel-size`, default 0.1 m), and scanned once from a
+  static tripod position at the plot centre (`--scan-x`/`--scan-y`, default
+  the source cloud's XY centre; `--scanner-height`, default 1.7 m) with a
+  scanner referenced by asset id (`--scanner`, default
+  `scanners_tls.xml#panoscanner`; platform `platforms.xml#tripod`) and
+  leg-level overrides (scan angle, vertical range, resolutions, pulse/scan
+  frequency, beam divergence, head-rotation range). HELIOS v2.2.2 has no LAS
+  loader, so the voxelized-point-cloud path is the only input path for now;
+  the polygon-mesh (`objloader`) pathway is item W9. The run is reproducible:
+  `--seed` is passed to HELIOS and the simulation is pinned to a single
+  worker (`-j 1`), because multi-threaded pulse computation is not
+  deterministic in v2.2.2. Outputs live in `plot_placement/helios/`
+  (Section 8.2): the survey XML, the scene XML + exported xyz, the raw
+  acquisition cloud `<plot>_helios.laz` (HELIOS's own point format — NOT the
+  canonical extra-dim schema of Section 8.3) and the HELIOS run log; the
+  scene JSON gains a `helios` block (source cloud, voxel size, scanner
+  params, seed, binary version, output link, point count, simulated flag).
+  When no HELIOS binary is found (`--helios-bin` / PATH / the `helios`
+  conda env), the stage runs in export-only mode: it writes the
+  survey/scene/xyz and the exact command, records `"simulated": false` in
+  the scene block, and exits 0. In parquet mode the helios outputs stay
+  plot-level files (no parquet columns); only the scene-JSON link is added.
 - **Polygon mesh export** — **[planned]**. Plot-level mesh with per-element
   attributes: semantic code (Section 8.3 values), tree UID, tree code,
   shrub UID. Required as input for the HELIOS++ polygon pathway and for
@@ -764,6 +787,12 @@ parameter dictionary is JSON
                     plot shrub index JSON (understory stage)
     rasters/        plot DTM GeoTIFF (EPSG:9707; anchored plots only)
     deep_learning/  stem_map / canopy_map feature+label rasters    (derived)
+    helios/         HELIOS++ scan simulation (opt-in stage, item W8):
+                    <PLOT_UID>_survey.xml, scene/<PLOT_UID>.xml +
+                    scene/<PLOT_UID>.xyz (the voxelized input cloud),
+                    <PLOT_UID>_helios.laz (raw acquisition cloud, HELIOS
+                    point format -- not the Section 8.3 schema),
+                    <PLOT_UID>_helios_run/ (HELIOS output dir + log)
   individual_trees/<PLOT_UID>_<TREE_UID>/
     textual/        generation, skeleton and info JSONs  (no sub-clouds;
                     extract individuals from the plot cloud)
@@ -792,6 +821,14 @@ scene JSON keeps only the surviving cloud link and re-points the map
 blocks' `source_cloud` at it; derived stages (stem/canopy map, terrain,
 understory, extraction, build_info, scene editor) resolve a missing
 preferred source along the same understory > terrain > trimmed > raw chain.
+
+**HELIOS++ scan outputs** (item W8): the opt-in `helios_scan.py` stage writes
+its artifacts under `plot_placement/helios/` (survey XML, scene XML + the
+exported ASCII xyz input, the raw acquisition `<PLOT_UID>_helios.laz` and
+the HELIOS run directory with its log), separate from `plot_placement/las/`
+so cloud retention (W33) never touches them. In parquet mode (W35) these
+stay plot-level files — no parquet columns are added; only the scene JSON's
+`helios` block links them.
 
 **Dataset store (parquet mode)** (item W35, owner decisions 2026-11-27):
 `run_pipeline.py` has `--store json|parquet`, **parquet is the default**;
@@ -930,7 +967,10 @@ default 0.1 per notes.md) with a shared occupancy threshold
 One per plot; relative links to every artifact; plot bounds; per-tree
 rotations and reflections; terrain record (DTM
 source, cell size, generated-ness) sufficient to reproduce the DTM; topo
-dict + vegetation settings. Every link must resolve: after cloud retention
+dict + vegetation settings; a `helios` block when the HELIOS++ stage ran
+(item W8: source cloud, voxel size, scanner/platform asset ids, leg
+scanner parameters, seed, HELIOS binary version, simulated flag, output
+cloud link, point count). Every link must resolve: after cloud retention
 (item W33) the scene carries only the surviving plot-cloud link, the map
 blocks' `source_cloud` points at it, and any stage-record cloud link whose
 file was retained away is dropped.
@@ -1028,6 +1068,10 @@ vertical jitter). Resolution and conflict rules in Section 3.3.
 | GRASS_PATCH_SCALE | float | 5.0 | grass vigor patch scale, m |
 | GRASS_CANDIDATE_DENSITY | float | 200.0 | grass candidate density, per m^2 |
 | CANOPY_ATTENUATION | float | 0.3 | vegetation reduction near tree canopies, 0-1 |
+| HELIOS_VOXEL | float | 0.1 | HELIOS++ xyzloader voxel size for the scan input cloud, m (W8) |
+| HELIOS_SCANNER_HEIGHT | float | 1.7 | static tripod scan position z above the plot cloud's z=0, m (W8) |
+| HELIOS_SCANNER | string | scanners_tls.xml#panoscanner | HELIOS++ scanner asset id (W8) |
+| HELIOS_PLATFORM | string | platforms.xml#tripod | HELIOS++ platform asset id (W8) |
 
 These surface as per-script CLI flags fanned out by run_pipeline; the
 stem/canopy/DTM knobs carry the notes.md names (--stem-resolution,
@@ -1118,7 +1162,7 @@ matches the design).
 | W5 | UTM internals + EPSG:4326 exports | convert EPSG:4326 inputs to UTM metres internally (`utm` library, zone from plot center; Section 10); export GeoTIFFs back to EPSG:4326/5773; metres-thinking preserved | closed |
 | W6 | One plot cloud; derived stages opt-in | stop writing per-tree sub-clouds at every stage (plot cloud + per-tree/shrub JSONs are the core outputs); individual-tree extraction becomes an opt-in derived stage; stem/canopy maps and normalization become opt-in; stem map gains a second (mask) band (Sections 4-5) | closed (CHM band 1 takes the max over vegetation codes 1/2/3/8 — grass 9 excluded as ground cover — and band 2 is the mask band: stem map order-0 tree-point mask per W28, CHM filled canopy footprint per W29; both maps' band contracts live in Section 5; per-tree DTM crops remain, map-gated) |
 | W7 | Random reflection | add mirror reflection to placement draws | closed |
-| W8 | HELIOS++ stage | planned; needs scanner parameter design and voxel export | open |
+| W8 | HELIOS++ stage | planned; needs scanner parameter design and voxel export | closed (2026-12-17, voxelized-cloud path): `helios_scan.py` (opt-in `--helios` in run_pipeline, last stage after retain_cloud) exports the resolved plot cloud (understory > terrain > trimmed > raw, `--source`) to ASCII xyz, voxelizes via HELIOS's xyzloader (`--voxel-size` 0.1), and scans once from a static tripod at the plot centre with a scanner/platform referenced by asset id (`scanners_tls.xml#panoscanner` / `platforms.xml#tripod` defaults) plus leg-level scanner overrides; seed passed to HELIOS with `-j 1` pinned for determinism; outputs in `plot_placement/helios/` (survey/scene XML, xyz, `<plot>_helios.laz` raw acquisition cloud in HELIOS's own point format, run dir + log) + scene-JSON `helios` block; export-only mode (survey/scene/xyz + exact command, `"simulated": false`) when no binary is found. HELIOS v2.2.2 has no LAS loader, so the objloader polygon-mesh pathway stays with W9 |
 | W9 | Polygon mesh export | planned; per-element semantics/ids; feeds HELIOS++ polygon pathway | open |
 | W10 | Downed woody debris | design and implement the DWD stage (logs, stumps) per Section 3.5 | open |
 | W11 | Design defaults | align code defaults with Section 9: PLOT_RADIUS 7.315, DTM_CELL_SIZE 0.25, CANOPY_CELL_SIZE 0.05, STEM_CELL_SIZE 0.05 | closed |
@@ -1158,7 +1202,10 @@ Registry of resolved decisions (for provenance):
   (W14 ruling, Section 8.3).
 - Trimmed points are removed at trim time; no per-point trimmed dimension
   (structural record in skeletons and scene JSON counts).
-- HELIOS++ export and polygon meshes are planned (not current) work.
+- HELIOS++ scan simulation is implemented on the voxelized-cloud path (W8,
+  `helios_scan.py`, local HELIOS++ binary required for the simulation itself;
+  export-only otherwise); polygon mesh export and the HELIOS++ `objloader`
+  pathway are planned (W9).
 - Coordinates: EPSG:4326/5773 ingest and export; internal processing in
   UTM metres via the `utm` library, local lengths in metres (Section 10).
 - Core output is a single plot-level cloud; individual-tree information

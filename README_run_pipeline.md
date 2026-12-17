@@ -6,9 +6,11 @@ per-plot SST tables: generate_trees, assemble_plot, restructure,
 then retain_cloud — for every plot, all with the same parameters. The derived
 stages — stem map and canopy map — are OPT-IN (spec Section 5): they run only
 when `--stem-map` and/or `--canopy-map` are given. retain_cloud is the final
-stage (item W33): it keeps only the last processed plot cloud
+core stage (item W33): it keeps only the last processed plot cloud
 (understory > terrain > trimmed > raw) in `plot_placement/las/` and prunes
-the scene JSON's cloud links. The FIA
+the scene JSON's cloud links. The HELIOS++ scan simulation (`--helios`,
+item W8) is also opt-in and runs after retain_cloud on the retained cloud —
+see README_helios.md. The FIA
 helper (`fia_helper.py`) is a separate, standalone step that must be run
 first to produce those tables; see README_fia_helper.md.
 
@@ -41,6 +43,9 @@ fia_helper.py CA_TREE_SMALL.csv -o plots -r 15 --seed 42
     build_info.py        --store parquet        (always; plot + per-tree info JSONs)
     retain_cloud.py                              (always; keeps only the last
                                                   processed plot cloud, W33)
+    helios_scan.py     --seed 42 ...             (opt-in: --helios; HELIOS++
+                                                  scan of the retained cloud,
+                                                  item W8; after retain_cloud)
 ```
 
 Only generate_trees/assemble_plot/build_info take `--store` (default
@@ -88,6 +93,15 @@ resolves to the furthest-processed present, default) and
 `--extract-surroundings` (metres of context added around each object's own
 points, default 0). Normalization is retired (2026-11 review): the DL side
 owns it.
+
+The HELIOS++ stage (`--helios`, item W8) runs per plot after `retain_cloud`,
+scanning the retained cloud; its knobs are `--helios-source` (preferred
+source cloud, resolves along the retention chain), `--helios-voxel` (HELIOS
+voxel size, m), `--helios-scanner` (scanner asset id), `--helios-bin` /
+`--helios-assets` (binary/assets overrides) and `--helios-export-only`. When
+no HELIOS binary is found the stage writes the survey/scene/xyz and the exact
+command only (`"simulated": false` in the scene JSON). Full detail:
+README_helios.md.
 
 ## Terrain and understory (grass + shrubs)
 

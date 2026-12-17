@@ -161,8 +161,16 @@ adds facts specific to this repository.
   replace per-object JSON sidecars in parquet mode via dataset_store.py;
   `.pipeline_done` marker = resume; pyarrow in the ssf env; demo pinned to
   `--store json`).
-- Open: W8 (HELIOS++), W9 (polygon mesh), W10 (downed woody debris). See
-  Plausibilitree.md Section 11.
+- Open: W9 (polygon mesh), W10 (downed woody debris). See
+  Plausibilitree.md Section 11. W8 closed 2026-12-17 on the voxelized-cloud
+  path: `helios_scan.py` (opt-in `--helios` in run_pipeline, last stage after
+  retain_cloud) exports the resolved plot cloud to ASCII xyz, voxelizes via
+  HELIOS's xyzloader, one static tripod leg with a scanner/platform asset id;
+  seed passed to HELIOS with `-j 1` pinned (v2.2.2 multithreading is not
+  deterministic); outputs in `plot_placement/helios/` + scene-JSON `helios`
+  block; export-only when no binary. HELIOS runs in its own `helios` conda
+  env (`conda run -n helios helios ...`); the objloader mesh pathway stays
+  with W9.
 - Owner rulings (2026-11 review round): deep learning is out of scope —
   normalize.py and the per-shrub deep_learning volume labels are retired;
   at a fork the larger daughter keeps the parent order (radius, ties by
