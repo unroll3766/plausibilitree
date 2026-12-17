@@ -23,6 +23,10 @@ Layout (per plot):
         deep_learning/
           stem_map/features|labels      plot-level only (derived)
           canopy_map/features|labels
+        helios/             HELIOS++ scan simulation outputs (opt-in, item W8):
+                            {tag}_survey.xml, scene/{tag}.xml + scene/{tag}.xyz,
+                            {tag}_helios.laz (raw acquisition cloud),
+                            {tag}_helios_run/ (HELIOS output dir), log
 
 Individual trees and shrubs carry NO deep_learning/ folder (owner ruling
 2026-11-27, spec item W32): the plot-level plot_placement/deep_learning/
@@ -114,6 +118,15 @@ _PLOT = {
                            "{tag}_canopy_map_raw.tif"),
     "canopy_label_raw":   ("deep_learning/canopy_map/labels",
                            "{tag}_canopy_mask_raw.tif"),
+
+    # HELIOS++ scan simulation (opt-in stage, spec item W8): plot-level
+    # files only, in both json and parquet store modes (no parquet columns)
+    "helios_survey":      ("helios", "{tag}_survey.xml"),
+    "helios_scene":       ("helios/scene", "{tag}.xml"),
+    "helios_xyz":         ("helios/scene", "{tag}.xyz"),
+    "helios_las":         ("helios", "{tag}_helios.laz"),
+    "helios_run_dir":     ("helios", "{tag}_helios_run"),   # a directory
+    "helios_log":         ("helios", "{tag}_helios_log.txt"),
 }
 
 
@@ -170,6 +183,11 @@ CLOUD_STAGES = ("understory", "terrain", "trimmed", "raw")
 
 def plot_las_dir(plot_dir: str) -> str:
     return os.path.join(plot_dir, PLOT_PLACEMENT, "las")
+
+
+def helios_dir(plot_dir: str) -> str:
+    """plot_placement/helios/ — HELIOS++ scan stage outputs (item W8)."""
+    return os.path.join(plot_dir, PLOT_PLACEMENT, "helios")
 
 
 def existing_cloud_stages(plot_dir: str, plot_uid: str) -> list:

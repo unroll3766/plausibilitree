@@ -9,12 +9,16 @@ those tables and runs the processing stages, in order, for every one:
     generate_trees -> assemble_plot -> restructure -> terrain
                     (always; flat plane when no DTM is configured)
                     -> understory (opt.) -> build_info -> retain_cloud
+                    -> helios_scan (opt., --helios; after retention so it
+                       scans the retained cloud, item W8)
     derived, opt-in (spec Section 5): stem_map (--stem-map),
                     canopy_map (--canopy-map), extraction
                     (--extract-trees)
 
-retain_cloud is always last (spec item W33): only the last processed plot
-cloud (understory > terrain > trimmed > raw) is kept in plot_placement/las/.
+retain_cloud is always last of the core chain (spec item W33): only the
+last processed plot cloud (understory > terrain > trimmed > raw) is kept in
+plot_placement/las/. The opt-in HELIOS++ stage (--helios, item W8) runs
+after it and resolves that retained cloud.
 
 Terrain always runs per spec Section 3.3: a --dtm file or --generate-dtm
 selects the relief, and neither means the None topography (a flat plane at
@@ -175,6 +179,9 @@ def run_pipeline(plotdir, *,
                  stem_map=False, canopy_map=False,
                  extract_trees=False, extract_surroundings=0.0,
                  extract_source="understory",
+                 helios=False, helios_source="understory",
+                 helios_voxel=0.1, helios_scanner="scanners_tls.xml#panoscanner",
+                 helios_bin=None, helios_assets=None, helios_export_only=False,
                  store="parquet", workers=1, fresh=False,
                  stop_on_error=False, dry_run=False):
     t0 = time.time()
@@ -323,10 +330,23 @@ def run_pipeline(plotdir, *,
                  "--store", store]
     stages.append(("build_info.py", lambda c: [c, *info_args]))
 
-    # retention is always last (spec item W33): once build_info has consumed
-    # every cloud, keep only the last processed plot cloud and prune the
-    # scene JSON's cloud links
+    # retention is always last of the core chain (spec item W33): once
+    # build_info has consumed every cloud, keep only the last processed plot
+    # cloud and prune the scene JSON's cloud links
     stages.append(("retain_cloud.py", lambda c: [c]))
+
+    # HELIOS++ scan simulation (opt-in, item W8) runs after retention, so
+    # it scans the retained cloud (source resolution falls back along the
+    # same chain). Export-only mode when no HELIOS binary is available.
+    if helios:
+        stages.append(("helios_scan.py", lambda c: [
+            c, "--source", helios_source,
+            "--voxel-size", helios_voxel,
+            "--scanner", helios_scanner,
+            "--seed", seed]
+            + (["--helios-bin", helios_bin] if helios_bin else [])
+            + (["--helios-assets", helios_assets] if helios_assets else [])
+            + (["--export-only"] if helios_export_only else [])))
 
     ok, failed = [], []
     if any_env:
@@ -470,6 +490,28 @@ def main():
                     choices=["understory", "terrain", "trimmed", "raw"],
                     help="plot cloud the extraction slices; 'understory' "
                          "resolves to the furthest-processed present")
+    # helios_scan (opt-in derived stage, spec item W8; runs after retain_cloud)
+    ap.add_argument("--helios", action="store_true",
+                    help="run the HELIOS++ scan simulation stage on the "
+                         "retained plot cloud (export-only when no HELIOS "
+                         "binary is found)")
+    ap.add_argument("--helios-source", default="understory",
+                    choices=["understory", "terrain", "trimmed", "raw"],
+                    help="preferred source cloud for the scan; resolves along "
+                         "understory > terrain > trimmed > raw (W33)")
+    ap.add_argument("--helios-voxel", type=float, default=0.1,
+                    help="HELIOS xyzloader voxel size, m (default 0.1)")
+    ap.add_argument("--helios-scanner", default="scanners_tls.xml#panoscanner",
+                    help="HELIOS scanner asset id")
+    ap.add_argument("--helios-bin", default=None,
+                    help="path to the helios binary (default: PATH, then the "
+                         "`helios` conda env)")
+    ap.add_argument("--helios-assets", default=None,
+                    help="HELIOS assets/data dir (default: resolved from the "
+                         "helios env's pyhelios package)")
+    ap.add_argument("--helios-export-only", action="store_true",
+                    help="write survey/scene/xyz + command only; do not run "
+                         "HELIOS even when a binary is found")
     # control
     ap.add_argument("--stop-on-error", action="store_true",
                     help="abort the batch on the first stage failure")
@@ -537,6 +579,10 @@ def main():
         extract_trees=args.extract_trees,
         extract_surroundings=args.extract_surroundings,
         extract_source=args.extract_source,
+        helios=args.helios, helios_source=args.helios_source,
+        helios_voxel=args.helios_voxel, helios_scanner=args.helios_scanner,
+        helios_bin=args.helios_bin, helios_assets=args.helios_assets,
+        helios_export_only=args.helios_export_only,
         store=args.store, workers=args.workers, fresh=args.fresh,
         stop_on_error=args.stop_on_error, dry_run=args.dry_run)
     sys.exit(rc)
