@@ -49,6 +49,11 @@ plus a contract audit of the committed demo (the only tracked plot):
      determinism; a two-plot e2e pins the output layout (copied tables +
      report sidecars + sidecars + manifest) and that run_pipeline picks the
      sidecars up.
+  L. HELIOS++ SCAN STAGE (W8, voxelized-cloud path): survey/scene XML shape
+     against the v2.2.2 XSDs, xyz export row count, export-only mode without
+     a binary, the scene-JSON helios block, run_pipeline --helios wiring
+     (dry-run), and — when a helios binary is resolvable — a real mini
+     simulation pinned to seed + -j 1 (bit-deterministic).
 
 Exit 0 = all checks passed.
 """
@@ -1650,8 +1655,146 @@ def check_w35_dataset(keep: bool = False):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+# ---------------------------------------------------------------------------
+# L. HELIOS++ SCAN STAGE (W8): voxelized-cloud path — survey/scene XML shape,
+#    xyz export, export-only mode without a binary, real mini simulation with
+#    the helios env (guarded), determinism at -j 1, run_pipeline --helios
+# ---------------------------------------------------------------------------
+
+def check_helios(keep: bool = False):
+    print("== L. HELIOS++ scan stage (W8) ==")
+    import shutil
+    import subprocess
+    import tempfile
+    import xml.etree.ElementTree as ET
+
+    import las
+    import layout
+    import helios_scan
+
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    tmp = tempfile.mkdtemp(prefix="w8_helios_")
+    try:
+        # synthetic mini plot: one canonical understory cloud + scene JSON
+        plot_dir = os.path.join(tmp, "plot_mini")
+        uid = "plot_mini"
+        rng = np.random.default_rng(7)
+        n = 2000
+        xyz = np.column_stack([
+            rng.uniform(-5, 5, n), rng.uniform(-5, 5, n),
+            np.abs(rng.normal(2, 2, n)).clip(0, 8)])
+        las.export_canonical_las(
+            layout.plot_path(plot_dir, uid, "understory_las"), xyz,
+            {"classification": np.where(xyz[:, 2] < 0.1, 0, 3).astype(np.uint8),
+             "tree_id": np.zeros(n, dtype=np.int32),
+             "branch_code": np.ones(n, dtype=np.uint8)})
+        scene_path = layout.plot_path(plot_dir, uid, "scene")
+        layout.write_json_atomic(scene_path, {
+            "plot_uid": uid, "store": "json",
+            "plot_files": {"understory_las":
+                           layout.plot_rel(plot_dir, uid, "understory_las")}})
+
+        # --- export-only mode (no binary needed) --------------------------
+        block = helios_scan.run_helios_scan(plot_dir, uid, source="understory",
+                                            export_only=True, seed=42,
+                                            verbose=False)
+        check("export-only: simulated flag false, command recorded",
+              block["simulated"] is False and block["point_count"] == 0
+              and block["command"] and block["n_input_points"] == n)
+        check("export-only: survey/scene/xyz files written",
+              all(os.path.isfile(layout.plot_path(plot_dir, uid, k))
+                  for k in ("helios_survey", "helios_scene", "helios_xyz",
+                            "helios_log")))
+        scene = json.load(open(scene_path))
+        check("export-only: scene helios block (source stage, seed, links)",
+              scene["helios"]["simulated"] is False
+              and scene["helios"]["source_stage"] == "understory"
+              and scene["helios"]["seed"] == 42
+              and scene["helios"]["source_cloud"].endswith("_understory.laz"))
+
+        # --- XML shape (v2.2.2, verified against the shipped XSDs) --------
+        sv = ET.parse(layout.plot_path(plot_dir, uid, "helios_survey")).getroot()
+        s = sv.find("survey")
+        leg = s.find("leg")
+        ps = leg.find("platformSettings")
+        ss = leg.find("scannerSettings")
+        check("survey XML: asset-id refs, seed, static leg, scannerSettings",
+              s.get("scanner") == "scanners_tls.xml#panoscanner"
+              and s.get("platform") == "platforms.xml#tripod"
+              and s.get("seed") == "42"
+              and s.get("scene", "").endswith("#plot")
+              and ps.get("movePerSec_m") == "0"
+              and float(ps.get("z")) == 1.7
+              and ss.get("headRotateStop_deg") == "360.0"
+              and ss.get("beamDivergence_rad") == "0.0003")
+        sc = ET.parse(layout.plot_path(plot_dir, uid, "helios_scene")).getroot()
+        f = sc.find("scene/part/filter")
+        params = {p.get("key"): p.get("value") for p in f.findall("param")}
+        check("scene XML: xyzloader + voxelSize + matname",
+              f.get("type") == "xyzloader" and params["voxelSize"] == "0.1"
+              and params["matname"] == "conifer"
+              and params["filepath"].endswith(".xyz"))
+        rows = open(layout.plot_path(plot_dir, uid, "helios_xyz")
+                    ).read().splitlines()
+        check("xyz export: one row per input point",
+              len(rows) == n and len(rows[0].split()) == 3)
+
+        # --- run_pipeline wiring: --helios appends the stage (dry run) ----
+        d = os.path.join(tmp, "pipe")
+        os.makedirs(d)
+        shutil.copy(os.path.join(repo, "examples", "plot_demo.csv"), d)
+        r = subprocess.run(
+            [sys.executable, os.path.join(repo, "run_pipeline.py"), d,
+             "--radius", "15", "--seed", "42", "--helios",
+             "--helios-export-only", "--dry-run"],
+            capture_output=True, text=True)
+        check("run_pipeline --helios: helios_scan.py stage in the chain",
+              r.returncode == 0 and "helios_scan.py" in r.stdout
+              and "--export-only" in r.stdout and "--seed 42" in r.stdout,
+              (r.stderr or "")[-200:])
+        r2 = subprocess.run(
+            [sys.executable, os.path.join(repo, "run_pipeline.py"), d,
+             "--radius", "15", "--seed", "42", "--dry-run"],
+            capture_output=True, text=True)
+        check("run_pipeline without --helios: no helios stage",
+              "helios_scan.py" not in r2.stdout)
+
+        # --- real mini simulation when a HELIOS binary is available -------
+        bin_path, cmd = helios_scan.find_helios_bin()
+        if cmd is None:
+            print("  (no helios binary on this box; skipping the live sim)")
+            check("live sim skipped cleanly (no binary)", True)
+        else:
+            kw = dict(source="understory", seed=42, voxel_size=0.2,
+                      scan_angle_deg=120.0, vertical_min_deg=120.0,
+                      vertical_max_deg=240.0,
+                      horizontal_resolution_deg=0.5,
+                      vertical_resolution_deg=0.5, verbose=False)
+            b1 = helios_scan.run_helios_scan(plot_dir, uid, **kw)
+            out = layout.plot_path(plot_dir, uid, "helios_las", create=False)
+            import laspy
+            acq = laspy.read(out)
+            scene = json.load(open(scene_path))
+            check("live sim: acquisition cloud written, scene block complete",
+                  b1["simulated"] is True and os.path.isfile(out)
+                  and len(acq.points) > 0
+                  and scene["helios"]["point_count"] == len(acq.points)
+                  and scene["helios"]["output_cloud"].endswith("_helios.laz")
+                  and scene["helios"].get("helios_version"))
+            b2 = helios_scan.run_helios_scan(plot_dir, uid, **kw)
+            acq2 = laspy.read(out)
+            check("live sim: same seed + -j 1 is bit-deterministic",
+                  len(acq2.points) == len(acq.points)
+                  and np.array_equal(np.asarray(acq.x), np.asarray(acq2.x))
+                  and np.array_equal(np.asarray(acq.y), np.asarray(acq2.y))
+                  and np.array_equal(np.asarray(acq.z), np.asarray(acq2.z)))
+    finally:
+        if not keep:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main(keep: bool = False) -> int:
-    print("review-round regression suite (W22-W31 probes)")
+    print("review-round regression suite (W22-W35 probes)")
     check_shrub_placement(keep)
     check_split_rule(keep)
     check_demo_contract(keep)
@@ -1663,6 +1806,7 @@ def main(keep: bool = False) -> int:
     check_w34_crown(keep)
     check_w20_derive(keep)
     check_w35_dataset(keep)
+    check_helios(keep)
     print()
     if fails:
         print(f"REVIEW-ROUND SUITE FAILED ({len(fails)}): {fails}")

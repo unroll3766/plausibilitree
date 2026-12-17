@@ -457,3 +457,19 @@ Re-entries only when behavior changes. Long-form narrative lives in
   deterministic, assemble_plot missing-csv clean error, fia_helper seedless
   double-run byte-identical (default 42 recorded), example001.las
   gitignored. run_all.py exit 0, 525 PASS 0 FAIL; check.py clean.
+- 2026-12-17 — W8 HELIOS++ scan stage (voxel path): HELIOS v2.2.2 probed in the
+  `helios` conda env — asset refs are `file#id` (scanners_tls.xml#panoscanner /
+  platforms.xml#tripod), scene params need `type` attrs with voxelSize inside
+  xyzloader, xyz paths resolve from HELIOS's CWD, static leg needs
+  headRotateStart/Stop (0/360) for duration, vertical angles are from +z
+  (lower hemisphere 90..270), and multithreaded pulse computation is NOT
+  deterministic — `-j 1` + `--seed` is bit-exact (verified). Implemented
+  helios_scan.py (opt-in `--helios` in run_pipeline, last after retain_cloud;
+  outputs plot_placement/helios/ + scene `helios` block; export-only mode
+  without a binary) + layout keys + spec §5/§8.2/§8.5/§9/§11 + README_helios.md.
+  Probes: review-suite section L (XML shape, xyz rows, export-only, dry-run
+  wiring, live mini sim 4,000->70,453 pts deterministic); full pipeline with
+  --helios on plot_demo.csv (seed 42, 64 pts/m, understory): 18,216 retained
+  cloud -> 57,313 acquired pts in plot_demo_helios.laz, scene block
+  simulated=true version 2.2.2. check.py clean (34 modules); run_all.py exit 0,
+  535 PASS 0 FAIL.
