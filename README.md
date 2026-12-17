@@ -214,6 +214,10 @@ plots/
 The plot's `*_scene.json` links every artifact with relative paths, so a loader
 can start from that one file.
 
+Re-running with the same seed reproduces every artifact byte-for-byte except
+wall-clock metadata (`generated_utc` in the generation JSONs and LAS header
+timestamps) — when diffing two same-seed runs, exclude those fields.
+
 All point clouds are written as **LAZ** (compressed LAS, `.laz` suffix,
 via laspy's `lazrs` backend). The path helpers in `layout.py` fall back to
 a legacy `.las` file when only that exists, so plots generated before the

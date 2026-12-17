@@ -15,6 +15,9 @@ __pycache__/
 /*_r[0-9]*.csv
 /*.env.json
 /replicates_manifest.json
+/example001.las
+/example001.ply
+.pipeline.lock
 
 # Editor / session artifacts
 *.npz
