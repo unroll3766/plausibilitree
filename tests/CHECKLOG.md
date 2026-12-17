@@ -448,3 +448,12 @@ Re-entries only when behavior changes. Long-form narrative lives in
   tables. (6) .gitignore covers example001.las/.ply and .pipeline.lock;
   README notes same-seed regen differs only in wall-clock metadata. 9 new
   probes in section J. check.py clean; run_all.py exit 0, 520 PASS 0 FAIL.
+- 2026-12-14 — verification pass on the remaining-items batch (0405e37..
+  13ea3cf): full-pipeline A/B via git worktree at 7338bda vs HEAD — demo
+  regen (seed 42, all stages, --store json) byte-identical except
+  *_generation.json timestamps (diff -r rc=0), so the seeded_stream RNG
+  scoping is output-neutral end to end. 5 gap probes added to section J:
+  editor preview deterministic + global-RNG-untouched, same-seed build
+  deterministic, assemble_plot missing-csv clean error, fia_helper seedless
+  double-run byte-identical (default 42 recorded), example001.las
+  gitignored. run_all.py exit 0, 525 PASS 0 FAIL; check.py clean.

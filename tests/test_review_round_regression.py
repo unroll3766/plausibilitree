@@ -1313,6 +1313,51 @@ def check_w20_derive(keep: bool = False):
                   and "Traceback" not in r.stderr, r.stderr[-160:])
         finally:
             lf.close()
+
+        # gap probes: editor preview path (seeded_stream), build
+        # determinism, fia_helper seedless reproducibility, one more CLI
+        # guard, gitignore pin
+        tab0 = param_editor.load_table(fg).iloc[0]
+        st0 = np.random.get_state()
+        s1 = param_editor.generate_samples(tab0, 1, seed=3, points=1200)
+        st1 = np.random.get_state()
+        s2 = param_editor.generate_samples(tab0, 1, seed=3, points=1200)
+        check("editor preview: deterministic per seed, global RNG untouched",
+              len(s1) == 1 and np.array_equal(np.asarray(s1[0][0]),
+                                             np.asarray(s2[0][0]))
+              and st0[0] == st1[0] and bool((st0[1] == st1[1]).all())
+              and st0[2:] == st1[2:])
+        m1 = gen.build(np.random.default_rng(11), 0.4, 25.0, "HW",
+                       dict(gen.entry_for("HW", 0.4, 25.0)))
+        m2 = gen.build(np.random.default_rng(11), 0.4, 25.0, "HW",
+                       dict(gen.entry_for("HW", 0.4, 25.0)))
+        check("tree build with the same seed is deterministic",
+              np.array_equal(m1.points, m2.points)
+              and json.dumps(m1.skeleton, sort_keys=True, default=str)
+              == json.dumps(m2.skeleton, sort_keys=True, default=str))
+        r = subprocess.run([sys.executable, os.path.join(repo, "assemble_plot.py"),
+                            "/nonexistent.csv"], capture_output=True, text=True)
+        check("assemble_plot on missing csv: clean error, no traceback",
+              r.returncode == 1 and "Traceback" not in r.stderr
+              and "assemble_plot.py:" in r.stderr, r.stderr[-160:])
+        import shutil
+        fa, fb = os.path.join(tmp, "fia_a"), os.path.join(tmp, "fia_b")
+        ok = True
+        for d in (fa, fb):
+            r = subprocess.run([sys.executable, os.path.join(repo, "fia_helper.py"),
+                                os.path.join(repo, "CA_TREE_SMALL.csv"),
+                                "-o", d, "-r", "15"],
+                               capture_output=True, text=True)
+            ok = ok and r.returncode == 0
+        ca = sorted(glob.glob(os.path.join(fa, "plot_*.csv")))
+        cb = sorted(glob.glob(os.path.join(fb, "plot_*.csv")))
+        check("fia_helper without --seed is reproducible (default 42)",
+              ok and len(ca) == len(cb) and len(ca) > 0
+              and all(open(a, "rb").read() == open(b, "rb").read()
+                      for a, b in zip(ca, cb)))
+        r = subprocess.run(["git", "check-ignore", "example001.las"],
+                           cwd=repo, capture_output=True, text=True)
+        check("example001.las is gitignored", r.returncode == 0)
         num = os.path.join(tmp, "plot_num.csv")
         with open(num, "w") as fh:
             fh.write("TREE_UID,X,Y,DBH,HT,TREE_CODE\n"
